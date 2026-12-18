@@ -3,6 +3,9 @@
     <!-- 首次使用协议门禁：同意后放行（分享预览页对外浏览豁免） -->
     <AgreementGate v-if="showAgreementGate" @agreed="onAgreementAgreed" />
 
+    <!-- 新版本安装后登录时提示本次更新内容（同一版本只显示一次） -->
+    <ReleaseNotesDialog />
+
     <!-- 登录 / 分享预览等独立页面：全屏渲染，不套应用框架 -->
     <router-view v-if="isPublicPage" />
 
@@ -19,6 +22,7 @@ import { useRoute } from 'vue-router'
 import AgreementGate from '@/components/AgreementGate.vue'
 import MobileLayout from '@/components/MobileLayout.vue'
 import DesktopLayout from '@/components/DesktopLayout.vue'
+import ReleaseNotesDialog from '@/components/ReleaseNotesDialog.vue'
 import { hasAgreedAgreement } from '@/utils/agreement'
 import { useDevice } from '@/utils/useDevice'
 

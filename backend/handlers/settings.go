@@ -16,8 +16,10 @@ import (
 const (
 	// SettingKeyShelfMode 书架使用习惯：按账号持久化，保证各端一致
 	SettingKeyShelfMode = "shelf_mode"
-	ShelfModeAll        = "all"      // 显示全部书籍（默认）
-	ShelfModeSelected   = "selected" // 仅显示指定到书架的书籍
+	// SettingKeyReleaseNotesSeen 已查看的版本更新说明：按账号持久化，同一版本只提示一次
+	SettingKeyReleaseNotesSeen = "release_notes_seen"
+	ShelfModeAll               = "all"      // 显示全部书籍（默认）
+	ShelfModeSelected          = "selected" // 仅显示指定到书架的书籍
 )
 
 // ttsCredentialFields 设置页可编辑的 TTS 凭据白名单。
@@ -72,8 +74,9 @@ func GetUserSettings(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"shelf_mode":      normalizeShelfMode(readUserSetting(uid, SettingKeyShelfMode, ShelfModeAll)),
-		"tts_credentials": creds,
+		"shelf_mode":         normalizeShelfMode(readUserSetting(uid, SettingKeyShelfMode, ShelfModeAll)),
+		"release_notes_seen": readUserSetting(uid, SettingKeyReleaseNotesSeen, ""),
+		"tts_credentials":    creds,
 	})
 }
 
@@ -93,6 +96,18 @@ func UpdateUserSettings(c *gin.Context) {
 			return
 		}
 		if err := writeUserSetting(uid, SettingKeyShelfMode, *v); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+	}
+
+	// 版本更新提示已读标记：由前端在登录弹窗关闭后写入，服务端按账号持久化
+	if v, ok := input["release_notes_seen"]; ok {
+		if v == nil || len(*v) > 64 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "release_notes_seen 取值无效"})
+			return
+		}
+		if err := writeUserSetting(uid, SettingKeyReleaseNotesSeen, strings.TrimSpace(*v)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}

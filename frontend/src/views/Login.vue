@@ -65,6 +65,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Postcard } from '@element-plus/icons-vue'
 import { login, register, setToken, setUser } from '@/api/auth'
+import { maybeOpenReleaseNotes } from '@/utils/releaseNotes'
 
 const route = useRoute()
 const router = useRouter()
@@ -141,6 +142,7 @@ const handleSuccess = (res) => {
   setToken(res.token)
   setUser(res.user)
   ElMessage.success(mode.value === 'login' ? '登录成功' : '注册成功')
+  maybeOpenReleaseNotes()
   const redirect = route.query.redirect || '/'
   router.replace(redirect)
 }
