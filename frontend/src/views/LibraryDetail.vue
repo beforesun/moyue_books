@@ -67,6 +67,7 @@
         <span class="stat-err">缺失 {{ scanDeleted }}</span>
         <span v-if="scanCurrent" class="scan-current" :title="scanCurrent">{{ scanCurrent }}</span>
       </div>
+      <div v-if="scanWarning" class="scan-warning">{{ scanWarning }}</div>
     </div>
 
     <!-- 标签页 -->
@@ -225,6 +226,7 @@ const scanDeleted = ref(0)
 const scanFailed = ref(0)
 const scanCount = ref(0)
 const scanCurrent = ref('')
+const scanWarning = ref('')
 const scanPercent = computed(() => {
   if (scanTotal.value === 0) return 0
   return Math.min(100, Math.round((scanCount.value / scanTotal.value) * 100))
@@ -333,7 +335,11 @@ const scanLib = () => {
   scanFailed.value = 0
   scanCount.value = 0
   scanCurrent.value = ''
+  scanWarning.value = ''
   runLibraryScan(libId.value, {
+    onWarning: (msg) => {
+      scanWarning.value = msg
+    },
     onProgress: (d) => {
       scanTotal.value = d.total || 0
       scanAdded.value = d.added || 0
@@ -572,6 +578,16 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+.scan-warning {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
 }
 .stat-ok { color: #10b981; }
 .stat-upd { color: #6366f1; }

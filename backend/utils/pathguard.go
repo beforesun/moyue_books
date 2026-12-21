@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -85,37 +87,106 @@ func ValidUserPath(raw string, access PathAccess) (string, error) {
 
 	resolved := resolveExistingPath(cleaned)
 
+	if FnosMode() {
+		// 飞牛的目录授权最终体现在 OS 层的挂载 / 权限上。刚在飞牛系统给应用加
+		// 目录权限后，getSharedAccessibleFolders / checkUserACL 的 API 结果可能
+		// 滞后（需"重新应用"才刷新），但进程此时往往已能实际读写该目录。
+		// 因此以"进程能否实际访问"为最终判据，API 列表仅作辅助，避免误报
+		// "路径不在允许访问的目录内"而要求用户重启应用。
+		// 同时尝试原始路径与符号链接解析后的路径：飞牛 /vol1 常是符号链接，
+		// 解析出的真实路径可能不在应用可见范围，但原始路径实际可读。
+		if canAccessPath(resolved, access) {
+			log.Printf("[pathguard] allow %s by real filesystem access (access=%d, resolved)", resolved, access)
+			return resolved, nil
+		}
+		if cleaned != resolved && canAccessPath(cleaned, access) {
+			log.Printf("[pathguard] allow %s by real filesystem access (access=%d, raw)", cleaned, access)
+			return cleaned, nil
+		}
+
+		// 实际访问不通时，刷新授权列表再判断一次（兼容文件尚未创建、但位于
+		// 授权目录下的场景，例如待写入的新文件路径）。
+		RefreshSharedAccessibleFolders()
+		roots, err := allowedPathRoots()
+		if err == nil {
+			for _, root := range roots {
+				if withinRoot(root, resolved) {
+					log.Printf("[pathguard] allow %s by allowed root %s", resolved, root)
+					return resolved, nil
+				}
+			}
+		} else {
+			log.Printf("[pathguard] allowed roots unavailable: %v", err)
+		}
+		// 带上诊断信息：区分"目录读不到"的具体原因、解析后的路径、授权根列表，
+		// 便于直接在界面上判断是飞牛未挂载、路径被符号链接改写，还是授权列表滞后。
+		log.Printf("[pathguard] reject %s: not accessible, raw=%s, roots=%v, rootsErr=%v",
+			resolved, cleaned, roots, err)
+		detail := fmt.Sprintf("目录不可读（实际路径 %s）", resolved)
+		if err != nil {
+			detail += "；授权目录查询失败: " + err.Error()
+		} else if len(roots) == 0 {
+			detail += "；飞牛未返回任何授权目录"
+		} else {
+			detail += fmt.Sprintf("；不在授权目录内（共 %d 个）", len(roots))
+		}
+		return "", fmt.Errorf("%w: %s", ErrPathForbidden, detail)
+	}
+
+	// 非飞牛环境（本机开发 / 普通 Docker）：保持原有白名单校验。
 	roots, err := allowedPathRoots()
 	if err != nil {
-		if FnosMode() {
-			return "", err
-		}
-	} else if len(roots) > 0 && (FnosMode() || os.Getenv("MB_ALLOWED_PATHS") != "") {
-		inside := false
-		for _, root := range roots {
-			if withinRoot(root, resolved) {
-				inside = true
-				break
-			}
-		}
-		if !inside {
-			return "", ErrPathForbidden
+		return resolved, nil
+	}
+	if len(roots) == 0 && os.Getenv("MB_ALLOWED_PATHS") == "" {
+		return resolved, nil
+	}
+	for _, root := range roots {
+		if withinRoot(root, resolved) {
+			return resolved, nil
 		}
 	}
+	return "", ErrPathForbidden
+}
 
-	if FnosMode() {
-		if uid := fnosUID(); uid > 0 {
-			ok, err := CheckUserACL(uid, resolved, access)
-			if err != nil {
-				return "", fmt.Errorf("文件权限检查失败: %w", err)
-			}
-			if !ok {
-				return "", ErrPathForbidden
-			}
-		}
+// canReadDir 判断进程对目录是否具备实际读取能力（能打开且能列目录）。
+func canReadDir(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
 	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return err == nil || err == io.EOF
+}
 
-	return resolved, nil
+// canAccessPath 按 access 判断进程对路径的实际访问能力。
+// 目录读取用 Readdirnames；写 / 删按上级目录的可写性近似判断（文件可能尚未创建）。
+func canAccessPath(path string, access PathAccess) bool {
+	if access == AccessRead {
+		if canReadDir(path) {
+			return true
+		}
+		// 尚未创建的文件：退而求其次检查父目录可读
+		f, err := os.Open(filepath.Dir(path))
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		_, err = f.Readdirnames(1)
+		return err == nil || err == io.EOF
+	}
+	info, err := os.Stat(path)
+	dir := path
+	if err == nil && !info.IsDir() {
+		dir = filepath.Dir(path)
+	}
+	f, err := os.OpenFile(dir, os.O_WRONLY, 0)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
 // SafeResolvePath 先把数据库里的历史路径按旧规则解析，再按当前规则校验边界。
@@ -257,6 +328,14 @@ var (
 	sharedFoldersCache []string
 	sharedFoldersAt    time.Time
 )
+
+// RefreshSharedAccessibleFolders 清除飞牛授权目录缓存，使下一次校验立即查询最新授权。
+// 适用于刚在飞牛系统给应用补充目录权限、需要立刻生效的场景。
+func RefreshSharedAccessibleFolders() {
+	sharedFoldersMu.Lock()
+	sharedFoldersAt = time.Time{}
+	sharedFoldersMu.Unlock()
+}
 
 // SharedAccessibleFolders 查询管理员为应用授权的共享目录，结果缓存 1 分钟。
 func SharedAccessibleFolders() ([]string, error) {

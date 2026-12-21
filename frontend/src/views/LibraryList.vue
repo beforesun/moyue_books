@@ -164,6 +164,7 @@
           <span class="stat-item stat-err"><el-icon><Remove /></el-icon> 缺失 <b>{{ scanDeleted }}</b></span>
         </div>
         <div v-if="scanCurrent" class="scan-current" :title="scanCurrent">正在处理：{{ scanCurrent }}</div>
+        <div v-if="scanWarning" class="scan-warning">{{ scanWarning }}</div>
         <div v-if="scanMessage" class="scan-done-msg">{{ scanMessage }}</div>
       </div>
       <template #footer>
@@ -218,6 +219,7 @@ const scanDeleted = ref(0)
 const scanFailed = ref(0)
 const scanCurrent = ref('')
 const scanMessage = ref('')
+const scanWarning = ref('')
 
 const scanPercentCount = ref(0)
 const scanPercent = computed(() => {
@@ -310,8 +312,12 @@ const scanLib = (lib) => {
   scanPercentCount.value = 0
   scanCurrent.value = ''
   scanMessage.value = ''
+  scanWarning.value = ''
 
   runLibraryScan(lib.id, {
+    onWarning: (msg) => {
+      scanWarning.value = msg
+    },
     onProgress: (d) => {
       scanTotal.value = d.total || 0
       scanAdded.value = d.added || 0
@@ -683,6 +689,16 @@ defineExpose({ openCreate })
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.scan-warning {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
 }
 .scan-done-msg {
   margin-top: 10px;

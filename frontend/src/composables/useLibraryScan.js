@@ -2,7 +2,7 @@ import { API_BASE } from '@/config'
 import { getToken } from '@/api/auth'
 
 // 以 fetch + StreamReader 消费后端媒体库扫描的 SSE 进度（与上传页扫描一致）。
-// handlers: { onProgress(data), onDone(data), onError(msg) }
+// handlers: { onProgress(data), onDone(data), onError(msg), onWarning(msg) }
 // 返回 Promise，扫描流结束后 resolve。
 export function runLibraryScan(id, handlers = {}) {
   const url = `${API_BASE}/libraries/${id}/scan`
@@ -64,6 +64,7 @@ function parseScanEvent(raw, handlers) {
     return
   }
   if (event === 'progress' && handlers.onProgress) handlers.onProgress(data)
+  else if (event === 'warning' && handlers.onWarning) handlers.onWarning(data.message || '扫描警告')
   else if (event === 'done' && handlers.onDone) handlers.onDone(data)
   else if (event === 'error' && handlers.onError) handlers.onError(data.error || '扫描失败')
 }

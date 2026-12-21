@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -329,9 +330,14 @@ func runLibraryScan(lib *models.Library, emit func(event string, data map[string
 	}
 
 	// ---- 2. 第一遍：仅统计支持的文件数（不保存路径，内存 O(1)），保证进度百分比准确 ----
+	// 权限不足的子目录不再静默跳过：记录到 walkDenied，扫描结果里给出明确提示。
+	walkDenied := map[string]bool{}
 	walkMatched := func(visit func(path string) error) error {
 		return filepath.Walk(baseDir, func(path string, fi os.FileInfo, err error) error {
 			if err != nil {
+				if os.IsPermission(err) || (fi == nil && strings.Contains(err.Error(), "permission denied")) {
+					walkDenied[path] = true
+				}
 				return nil
 			}
 			if fi.IsDir() {
@@ -352,6 +358,21 @@ func runLibraryScan(lib *models.Library, emit func(event string, data map[string
 	total := 0
 	if err := walkMatched(func(string) error { total++; return nil }); err != nil {
 		return nil, err
+	}
+	deniedPaths := make([]string, 0, len(walkDenied))
+	for p := range walkDenied {
+		deniedPaths = append(deniedPaths, p)
+	}
+	sort.Strings(deniedPaths)
+	if len(deniedPaths) > 5 {
+		deniedPaths = append(deniedPaths[:5], fmt.Sprintf("... 等共 %d 处", len(walkDenied)))
+	}
+	walkWarning := ""
+	if len(deniedPaths) > 0 {
+		walkWarning = "以下目录无读取权限，已跳过（请检查飞牛应用目录权限）: " + strings.Join(deniedPaths, "、")
+		if emit != nil {
+			emit("warning", map[string]interface{}{"message": walkWarning})
+		}
 	}
 
 	if emit != nil {
@@ -461,11 +482,15 @@ func runLibraryScan(lib *models.Library, emit func(event string, data map[string
 	var bc int64
 	config.DB.Model(&models.Book{}).Where("user_id = ? AND library_id = ?", uid, lib.ID).Count(&bc)
 
-	detail, _ := json.Marshal(map[string]interface{}{
+	detailMap := map[string]interface{}{
 		"added":   summary.AddedList,
 		"updated": summary.UpdatedList,
 		"deleted": summary.DeletedList,
-	})
+	}
+	if walkWarning != "" {
+		detailMap["warning"] = walkWarning
+	}
+	detail, _ := json.Marshal(detailMap)
 	logEntry := models.LibraryScanLog{
 		UserID:     uid,
 		LibraryID:  lib.ID,
@@ -479,10 +504,14 @@ func runLibraryScan(lib *models.Library, emit func(event string, data map[string
 	config.DB.Create(&logEntry)
 
 	now := time.Now()
-	resJSON, _ := json.Marshal(map[string]interface{}{
+	resMap := map[string]interface{}{
 		"total": total, "added": summary.Added, "updated": summary.Updated,
 		"deleted": summary.Deleted, "failed": summary.Failed,
-	})
+	}
+	if walkWarning != "" {
+		resMap["warning"] = walkWarning
+	}
+	resJSON, _ := json.Marshal(resMap)
 	config.DB.Model(lib).Updates(map[string]interface{}{
 		"last_scan_at": &now,
 		"last_result":  string(resJSON),
