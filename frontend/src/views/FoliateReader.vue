@@ -131,7 +131,7 @@
             </div>
             <div class="fr-setting-row">
               <span>字体</span>
-              <el-select v-model="fontFamily" style="width: 160px">
+              <el-select v-model="fontFamilyOverride" style="width: 160px">
                 <el-option
                   v-for="f in fontOptions"
                   :key="f.value"
@@ -455,6 +455,7 @@ import BookSpreadReader from './BookSpreadReader.vue'
 
 import { bookApi } from '@/api/book'
 import { fontApi, applyUserFontFaces, buildUserFontFaceCSS, userFontFamily } from '@/api/font'
+import { bookFontApi, cachedBookFont, defaultReaderFont, INHERIT_DEFAULT_FONT } from '@/utils/bookFont'
 import { notifyProgressUpdate } from '@/utils/progressSync'
 import { createProgressWriter } from '@/utils/progressWriter'
 import { getToken } from '@/api/auth'
@@ -635,16 +636,17 @@ const THEMES = {
 }
 const themeKeys = Object.keys(THEMES)
 
-// 字体选项统一来自 readerPrefs，并追加当前用户上传的字体
+// 字体选项：首项为“跟随默认”，其余为全局内置字体 + 当前用户上传的字体
 const customFonts = ref([])
 const fontOptions = computed(() => [
+  { label: '跟随默认字体', value: INHERIT_DEFAULT_FONT },
   ...READER_FONT_OPTIONS,
   ...customFonts.value.map((f) => ({ label: f.name, value: userFontFamily(f) }))
 ])
 
 // ============ 偏好（与设置页共用同一份 readerPrefs）============
-// 主题/字体/字号/行距统一使用共享键 theme / fontFamily / fontSize / lineHeight，
-// 保证在设置页改动后阅读器立即生效，在阅读器改动后设置页也能同步显示。
+// 字号/行距/主题等仍走共享偏好；字体改为「全局默认 + 每本书覆盖」，
+// 阅读器内改动只保存当前书的覆盖，不修改设置页的默认字体。
 const stored = reactive(loadReaderPrefs())
 const fontSize = ref(stored.fontSize || 18)
 const lineHeight = ref(stored.lineHeight || 1.7)
@@ -653,8 +655,17 @@ let initTheme = stored.theme || stored.foliTheme || 'light'
 if (initTheme === 'black') initTheme = 'pitch'
 if (!THEMES[initTheme]) initTheme = 'light'
 const theme = ref(initTheme)
-// 字体：优先共享键 fontFamily，回退旧键 foliFont
-const fontFamily = ref(stored.fontFamily || DEFAULT_FONT_FAMILY)
+// 当前书的字体覆盖（空串表示跟随全局默认）；实际渲染字体由覆盖值或默认字体推导
+const fontFamilyOverride = ref(cachedBookFont(props.id))
+let fontSettingReady = false
+let customFontsLoaded = false
+const fontFamily = computed(() => fontFamilyOverride.value || defaultReaderFont())
+const validateFontOverride = () => {
+  const value = fontFamilyOverride.value
+  if (value.startsWith('"MoyueUserFont_') && !customFonts.value.some((f) => userFontFamily(f) === value)) {
+    fontFamilyOverride.value = INHERIT_DEFAULT_FONT
+  }
+}
 const isMobile = useIsMobile()
 const { deviceType } = useDevice()
 // 双栏排版至少要有平板横屏/桌面宽度（>=1024px），竖屏平板仍用单栏滚动
@@ -700,9 +711,8 @@ function persistPrefs() {
   Object.assign(stored, {
     fontSize: fontSize.value,
     lineHeight: lineHeight.value,
-    // 写入共享键，让「设置 → 阅读偏好」能读到阅读器里的改动
+    // 字体不再写入共享键：阅读器内改动只作为当前书的覆盖单独保存
     theme: theme.value,
-    fontFamily: fontFamily.value,
     foliFlow: flow.value,
     foliJustify: justify.value,
     epubTwoPage: epubTwoPage.value
@@ -1098,7 +1108,15 @@ function changeFont(delta) {
   persistPrefs()
 }
 watch(lineHeight, () => { persistPrefs() })
-watch(fontFamily, () => { persistPrefs() })
+watch(fontFamilyOverride, async (value) => {
+  if (!fontSettingReady) return
+  try {
+    if (value === INHERIT_DEFAULT_FONT) await bookFontApi.clear(props.id)
+    else await bookFontApi.save(props.id, value)
+  } catch {
+    ElMessage.error('本书字体设置保存失败')
+  }
+})
 watch(theme, () => { persistPrefs() })
 watch(justify, () => { persistPrefs() })
 
@@ -1744,10 +1762,17 @@ onMounted(async () => {
   window.addEventListener('pagehide', beaconReadingSession)
   window.addEventListener('beforeunload', onPageHide)
   prestartFileFetch() // 立即并行下载书籍文件，不等元数据/批注请求
+  // 本书字体覆盖：服务端为准，失败时回退本地缓存；设置就绪前不触发保存
+  bookFontApi.get(props.id).then((value) => {
+    fontFamilyOverride.value = value
+    if (customFontsLoaded) validateFontOverride()
+  }).finally(() => { fontSettingReady = true })
   // 用户字体异步加载：主文档供预览/PDF 文本层，EPUB iframe 由 continuousFontCss 注入
   fontApi.list().then((fonts) => {
     customFonts.value = fonts
+    customFontsLoaded = true
     applyUserFontFaces(fonts)
+    validateFontOverride()
   }).catch(() => {})
   // 阅读/朗读会话统计：EPUB 与 PDF 统一由本外壳计时上报
   startReadingSession()

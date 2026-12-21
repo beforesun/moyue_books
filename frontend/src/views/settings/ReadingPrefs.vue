@@ -102,7 +102,7 @@
       </el-select>
       <div class="font-tip">
         没有想要的字体？<el-link type="primary" :underline="false" @click="router.push('/settings?tab=fonts')">上传自定义字体</el-link>
-        <span class="font-tip-sub">字体需包含书中文字的字形，否则对应文字会回退到系统字体</span>
+        <span class="font-tip-sub">这里设置的是默认字体；阅读器里可为单本书单独设置。字体需包含书中文字的字形，否则对应文字会回退到系统字体</span>
       </div>
     </div>
 

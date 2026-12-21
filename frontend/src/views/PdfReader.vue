@@ -231,7 +231,7 @@
             <el-slider v-model="pageMargin" :min="8" :max="80" :step="4" />
             <div class="setting-value">{{ pageMargin }}px</div>
             <h4>字体</h4>
-            <el-select v-model="fontFamily" style="width: 100%">
+            <el-select v-model="fontFamilyOverride" style="width: 100%">
               <el-option
                 v-for="f in fontOptions"
                 :key="f.value"
@@ -296,6 +296,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { bookApi } from '@/api/book'
 import { fontApi, applyUserFontFaces, buildUserFontFaceCSS, userFontFamily } from '@/api/font'
+import { bookFontApi, cachedBookFont, defaultReaderFont, INHERIT_DEFAULT_FONT } from '@/utils/bookFont'
 import { reviewApi } from '@/api/review'
 import { wsApiBase } from '@/config'
 import { loadReaderPrefs, saveReaderPrefs, READER_FONT_OPTIONS } from '@/utils/readerPrefs'
@@ -385,9 +386,19 @@ const lineHeight = ref(savedPrefs.lineHeight)
 const pageMargin = ref(
   typeof window !== 'undefined' && window.innerWidth <= 768 ? Math.min(savedPrefs.pageMargin, 16) : savedPrefs.pageMargin
 )
-const fontFamily = ref(savedPrefs.fontFamily)
+const fontFamilyOverride = ref(cachedBookFont(props.id))
+let fontSettingReady = false
+let customFontsLoaded = false
+const fontFamily = computed(() => fontFamilyOverride.value || defaultReaderFont())
+const validateFontOverride = () => {
+  const value = fontFamilyOverride.value
+  if (value.startsWith('"MoyueUserFont_') && !customFonts.value.some((f) => userFontFamily(f) === value)) {
+    fontFamilyOverride.value = INHERIT_DEFAULT_FONT
+  }
+}
 const customFonts = ref([])
 const fontOptions = computed(() => [
+  { label: '跟随默认字体', value: INHERIT_DEFAULT_FONT },
   ...READER_FONT_OPTIONS,
   ...customFonts.value.map((f) => ({ label: f.name, value: userFontFamily(f) }))
 ])
@@ -3650,18 +3661,27 @@ watch([showToc, currentChapter, currentPdfPage], () => {
 })
 
 // === 监听设置变化（EPUB 专用） ===
-// 字号/行距/边距/字体：影响排版尺寸，必须重建容器才能让文字重新排版
-watch([fontSize, lineHeight, pageMargin, fontFamily], () => {
-  // 同步保存到全局阅读偏好（与设置页共享）
+// 字号/行距/边距：属于全局阅读偏好；字体属于当前书的覆盖，二者分开保存
+watch([fontSize, lineHeight, pageMargin], () => {
   saveReaderPrefs({
     fontSize: fontSize.value,
     lineHeight: lineHeight.value,
-    pageMargin: pageMargin.value,
-    fontFamily: fontFamily.value
+    pageMargin: pageMargin.value
   })
-  if (book.value?.file_type?.toLowerCase() !== 'pdf') {
-    // 滚动模式：重建整个滚动容器让所有章节应用新样式
-    initEpubScroll(currentProgress.value)
+  if (book.value?.file_type?.toLowerCase() !== 'pdf') initEpubScroll(currentProgress.value)
+})
+
+watch(fontFamily, () => {
+  if (book.value?.file_type?.toLowerCase() !== 'pdf') initEpubScroll(currentProgress.value)
+})
+
+watch(fontFamilyOverride, async (value) => {
+  if (!fontSettingReady) return
+  try {
+    if (value === INHERIT_DEFAULT_FONT) await bookFontApi.clear(props.id)
+    else await bookFontApi.save(props.id, value)
+  } catch {
+    ElMessage.error('本书字体设置保存失败')
   }
 })
 
@@ -3686,9 +3706,15 @@ const handlePageHide = () => { doSaveProgress(true) }
 onMounted(() => {
   // 内嵌于 FoliateReader 外壳时，阅读/朗读会话由外壳统一计时上报，此处不再重复上报
   if (!props.embedded) startReadingSession()
+  bookFontApi.get(props.id).then((value) => {
+    fontFamilyOverride.value = value
+    if (customFontsLoaded) validateFontOverride()
+  }).finally(() => { fontSettingReady = true })
   fontApi.list().then((fonts) => {
     customFonts.value = fonts
+    customFontsLoaded = true
     applyUserFontFaces(fonts)
+    validateFontOverride()
   }).catch(() => {})
   loadTtsSettings()
   loadBookInfo().then(() => {

@@ -157,6 +157,10 @@ func DeleteUserFont(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	// 同步清掉按书籍保存到该字体的覆盖，避免打开这些书时落到失效字体
+	family := `"MoyueUserFont_` + strconv.FormatUint(id, 10) + `", serif`
+	config.DB.Where("user_id = ? AND key LIKE ? AND value = ?", uid, SettingKeyBookFontPrefix+"%", family).
+		Delete(&models.Setting{})
 	dir := filepath.Join(config.UploadDir(), "fonts", strconv.FormatUint(uint64(uid), 10))
 	if font.FileName != "" && font.FileName == filepath.Base(font.FileName) {
 		_ = os.Remove(filepath.Join(dir, font.FileName))

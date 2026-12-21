@@ -60,6 +60,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Files } from '@element-plus/icons-vue'
 import { fontApi, applyUserFontFaces, userFontFamily } from '@/api/font'
+import { clearBookFontCache } from '@/utils/bookFont'
 import { loadReaderPrefs, saveReaderPrefs, DEFAULT_FONT_FAMILY } from '@/utils/readerPrefs'
 
 const fonts = ref([])
@@ -136,6 +137,7 @@ const removeFont = async (font) => {
   }
   try {
     await fontApi.delete(font.id)
+    clearBookFontCache()
     if (isActive(font)) {
       saveReaderPrefs({ fontFamily: DEFAULT_FONT_FAMILY })
       currentFamily.value = DEFAULT_FONT_FAMILY
