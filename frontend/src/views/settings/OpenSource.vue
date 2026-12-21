@@ -43,6 +43,32 @@
         </div>
       </div>
     </div>
+
+    <div class="os-card">
+      <div class="os-header">
+        <el-icon class="os-icon resources"><Link /></el-icon>
+        <div>
+          <h4>资源说明</h4>
+          <p>各平台安装包与发布资源下载</p>
+        </div>
+      </div>
+      <ul class="os-list resource-list">
+        <li><el-icon><Check /></el-icon> <strong>安卓客户端：</strong>moyue-v1.0.6-android-debug.apk</li>
+        <li><el-icon><Check /></el-icon> <strong>飞牛 NAS 安装包：</strong>moyue_1.0.6_arm.fpk、moyue_1.0.6_x86.fpk（另含 1.0.3～1.0.5 历史版本）</li>
+        <li><el-icon><Check /></el-icon> <strong>Linux 服务端：</strong>moyue-server-v1.0.6-linux-amd64.tar.gz、moyue-server-v1.0.6-linux-arm64.tar.gz</li>
+        <li><el-icon><Check /></el-icon> <strong>Docker 部署：</strong>docker-compose.yaml</li>
+      </ul>
+      <div class="os-repo">
+        <div class="os-repo-info">
+          <el-icon class="os-repo-ic"><Position /></el-icon>
+          <a :href="resourcesUrl" target="_blank" rel="noopener">{{ resourcesUrl }}</a>
+        </div>
+        <div class="os-repo-actions">
+          <el-button type="primary" :icon="Link" @click="openResources">查看资源</el-button>
+          <el-button :icon="Download" @click="copyResourcesUrl">复制地址</el-button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -51,13 +77,24 @@ import { ElMessage } from 'element-plus'
 import { Link, Connection, Star, Check, Position, Download } from '@element-plus/icons-vue'
 
 const repoUrl = 'https://github.com/yunziyuan/moyue_books'
+const resourcesUrl = 'https://github.com/yunziyuan/moyue_books/tree/main/releases'
 
 const openRepo = () => window.open(repoUrl, '_blank')
+const openResources = () => window.open(resourcesUrl, '_blank')
 
 const copyUrl = async () => {
   try {
     await navigator.clipboard.writeText(repoUrl)
     ElMessage.success('已复制开源地址')
+  } catch {
+    ElMessage.error('复制失败，请手动复制')
+  }
+}
+
+const copyResourcesUrl = async () => {
+  try {
+    await navigator.clipboard.writeText(resourcesUrl)
+    ElMessage.success('已复制资源地址')
   } catch {
     ElMessage.error('复制失败，请手动复制')
   }
@@ -118,6 +155,9 @@ const copyUrl = async () => {
 .os-icon.repo {
   background: linear-gradient(135deg, #f59e0b, #d97706);
 }
+.os-icon.resources {
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+}
 .os-header h4 {
   margin: 0;
   font-size: 15px;
@@ -143,6 +183,10 @@ const copyUrl = async () => {
   font-size: 13px;
   color: var(--el-text-color-regular);
   line-height: 1.5;
+  word-break: break-all;
+}
+.resource-list {
+  margin-bottom: 16px;
 }
 .os-list li :deep(.el-icon) {
   color: #10b981;
