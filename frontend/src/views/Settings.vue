@@ -46,6 +46,7 @@ import Appearance from './settings/Appearance.vue'
 import Feedback from './settings/Feedback.vue'
 import OpenSource from './settings/OpenSource.vue'
 import ReleaseNotes from './settings/ReleaseNotes.vue'
+import UsageGuide from './settings/UsageGuide.vue'
 import ServerSettings from './settings/ServerSettings.vue'
 import DataCleanup from './settings/DataCleanup.vue'
 import { isAndroidNative } from '@/utils/platform'
@@ -86,6 +87,13 @@ const allSections = [
     desc: '昵称 · 密码 · 登录',
     icon: 'User',
     component: markRaw(AccountSettings)
+  },
+  {
+    key: 'guide',
+    label: '使用说明',
+    desc: '快速上手 · 常见问题',
+    icon: 'QuestionFilled',
+    component: markRaw(UsageGuide)
   },
   {
     key: 'feedback',
