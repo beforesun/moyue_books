@@ -217,6 +217,18 @@ if [ "$DO_PACK" = 1 ]; then
     warn "未检测到 fnpack（可放在 fnos/fnpack 或加入 PATH），改用内置打包器生成 .fpk（不含开发者签名）"
     pack_fpk
   fi
+
+  # 归档生成的 .fpk 到 releases/fnos/（本地查阅 / CI 汇总发布用）
+  RELEASE_FPK_DIR="$ROOT/releases/fnos"
+  mkdir -p "$RELEASE_FPK_DIR"
+  FPK_COUNT=0
+  while IFS= read -r -d '' fpk; do
+    cp -f "$fpk" "$RELEASE_FPK_DIR/"
+    FPK_COUNT=$((FPK_COUNT + 1))
+  done < <(find "$APP_DIR" -maxdepth 1 -type f -name '*.fpk' -print0)
+  if [ "$FPK_COUNT" -gt 0 ]; then
+    ok "已归档 $FPK_COUNT 个 .fpk 到 releases/fnos/"
+  fi
 fi
 
 echo

@@ -1,7 +1,9 @@
 name: Release
 
-# 发布流程：打 tag（v*）或手动触发后，交叉编译并打包各架构飞牛 .fpk，
-# 再汇总上传到 GitHub Release。.fpk 为本地生成产物，已在 .gitignore 中排除。
+# 发布流程：打 tag（v*）或手动触发后，分别构建飞牛 .fpk（amd64/arm64）、
+# Linux 单二进制包（含 config.yaml）、Android APK，统一汇总上传到 GitHub Release；
+# 同时构建 Docker 镜像并推送到 GitHub Container Registry（ghcr.io）。
+# 各安装包产物在 releases/ 下归档，但二进制不入库（.gitignore 已排除）。
 on:
   push:
     tags:
@@ -14,8 +16,10 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
+  # 同步版本号到 manifest 与前端 version.js，供各构建 job 复用
   build-fpk:
     name: Build .fpk (${{ matrix.arch }})
     runs-on: ubuntu-latest
@@ -41,20 +45,20 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # 让 .fpk 版本号与发布版本一致：优先 workflow_dispatch 输入的 version，
+      # 让版本号与发布版本一致：优先 workflow_dispatch 输入的 version，
       # 其次 tag（去掉 v 前缀），否则沿用 manifest 中的 version。
-      - name: Sync manifest version
+      - name: Sync version
         run: |
           VER=""
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
           if [ -n "${{ github.event.inputs.version }}" ]; then VER="${{ github.event.inputs.version }}"; fi
           if [ -n "$VER" ]; then
-            sed -i.bak -E "s|^version .*|version              = ${VER}|" fnos/moyue/manifest \
-              && rm -f fnos/moyue/manifest.bak
-            echo "manifest version -> ${VER}"
+            sed -i -E "s|^version .*|version              = ${VER}|" fnos/moyue/manifest
+            sed -i -E "s|^export const APP_VERSION = .*|export const APP_VERSION = '${VER}'|" frontend/src/utils/version.js
+            echo "version -> ${VER}"
           fi
 
-      # --pack 会生成 fnos/moyue/moyue_<version>_<platform>.fpk
+      # --pack 会生成 .fpk，并自动归档到 releases/fnos/
       - name: Build & pack fnOS app (${{ matrix.arch }})
         run: ./fnos/build.sh ${{ matrix.arch }} --pack
 
@@ -62,15 +66,156 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fpk-${{ matrix.arch }}
-          path: fnos/moyue/*.fpk
+          path: releases/fnos/*.fpk
           if-no-files-found: error
+
+  build-linux:
+    name: Build Linux package (amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache-dependency-path: backend/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Sync version
+        run: |
+          VER=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "${{ github.event.inputs.version }}" ]; then VER="${{ github.event.inputs.version }}"; fi
+          if [ -n "$VER" ]; then
+            sed -i -E "s|^export const APP_VERSION = .*|export const APP_VERSION = '${VER}'|" frontend/src/utils/version.js
+            echo "version -> ${VER}"
+          fi
+
+      # build.sh 会：构建前端 → 编译后端 → 交叉编译 linux/amd64 →
+      # 打包 releases/linux/moyue-server-v<ver>-linux-amd64.tar.gz（含 config.yaml）
+      - name: Build Linux package
+        run: LINUX_ARCH=amd64 ./build.sh
+
+      - name: Upload Linux package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-amd64
+          path: releases/linux/*.tar.gz
+          if-no-files-found: error
+
+  build-apk:
+    name: Build Android APK (debug)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      # build_apk.sh 在 Linux 上探测不到 SDK（只找 macOS 路径），需显式写入 local.properties
+      - name: Configure Android SDK
+        run: |
+          sdkmanager "platforms;android-36"
+          echo "sdk.dir=$ANDROID_HOME" > frontend/android/local.properties
+          echo "sdk.dir=$ANDROID_HOME"
+
+      - name: Sync version
+        run: |
+          VER=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "${{ github.event.inputs.version }}" ]; then VER="${{ github.event.inputs.version }}"; fi
+          if [ -n "$VER" ]; then
+            sed -i -E "s|^export const APP_VERSION = .*|export const APP_VERSION = '${VER}'|" frontend/src/utils/version.js
+            echo "version -> ${VER}"
+          fi
+
+      # build-android.sh 会：构建前端 → cap sync → 打 debug APK，
+      # 并归档到 releases/app/。CI 无签名，故打 debug 包。
+      - name: Build Android APK
+        run: ./build-android.sh debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-debug
+          path: releases/app/*.apk
+          if-no-files-found: error
+
+  build-docker:
+    name: Build & push Docker image (ghcr.io)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 用 GITHUB_TOKEN 登录 GitHub Container Registry，无需额外 secret
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Determine version
+        id: ver
+        run: |
+          VER=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "${{ github.event.inputs.version }}" ]; then VER="${{ github.event.inputs.version }}"; fi
+          if [ -z "$VER" ]; then
+            VER="$(grep '^version' fnos/moyue/manifest | awk -F'=' '{print $2}' | tr -d ' \r')"
+          fi
+          echo "version=${VER:-latest}" >> "$GITHUB_OUTPUT"
+
+      # 镜像名取仓库名（ghcr.io 要求小写），同时打版本号 tag 与 latest
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/moyue-books:${{ steps.ver.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/moyue-books:latest
 
   release:
     name: Publish GitHub Release
-    needs: build-fpk
+    needs: [ build-fpk, build-linux, build-apk, build-docker ]
     runs-on: ubuntu-latest
     steps:
-      - name: Download all .fpk artifacts
+      - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -79,10 +224,13 @@ jobs:
       - name: List assets
         run: ls -lh artifacts
 
-      - name: Create release and upload assets
+      - name: Create release and upload all assets
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*.fpk
+          files: |
+            artifacts/*.fpk
+            artifacts/*.tar.gz
+            artifacts/*.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

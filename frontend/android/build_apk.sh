@@ -136,6 +136,16 @@ fi
 echo "✅ 构建完成：$APK"
 echo "   体积：$(du -h "$APK" | cut -f1)"
 
+# ---------- 6.1 归档 APK 到 releases/app/ ----------
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+VERSION="$(grep '^export const APP_VERSION' "$PROJECT_ROOT/frontend/src/utils/version.js" | sed -E "s/.*'([^']+)'.*/\1/" | tr -d '\r')"
+VERSION="${VERSION:-0.0.0}"
+APP_RELEASE_DIR="$PROJECT_ROOT/releases/app"
+mkdir -p "$APP_RELEASE_DIR"
+APK_NAME="moyue-v${VERSION}-android-${BUILD_TYPE}.apk"
+cp "$APK" "$APP_RELEASE_DIR/$APK_NAME"
+echo "📦 已归档到 releases/app/：$APK_NAME"
+
 # ---------- 7. 可选安装 ----------
 if [ "$INSTALL" -eq 1 ]; then
   if ! command -v adb >/dev/null 2>&1; then

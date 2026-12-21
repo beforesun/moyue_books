@@ -1,0 +1,45 @@
+# 墨阅（moyue-books）Docker 一键安装配置
+# ============================================================
+# 镜像由本项目 GitHub Actions 自动构建并推送到 ghcr.io，用户无需持有源码。
+#
+# 使用方法（只需这一个文件）：
+#   1. 把本文件放到任意空目录，例如 /opt/moyue/docker-compose.yaml
+#   2. 在该目录执行：docker compose up -d
+#      Docker 会自动从 ghcr.io 拉取镜像并启动。
+#   3. 浏览器访问 http://服务器IP:18080
+#
+# 首次拉取私有/受限镜像若报 unauthorized，先用 GitHub Token 登录：
+#   echo <你的GitHub Token> | docker login ghcr.io -u <你的GitHub用户名> --password-stdin
+#   （Token 需具备 read:packages 权限；仓库公开则无需登录）
+#
+# 常用命令：
+#   docker compose pull          # 拉取最新镜像
+#   docker compose up -d         # 创建/更新容器
+#   docker compose down          # 停止并移除容器（数据保留在 ./data）
+#   docker compose logs -f moyue # 查看日志
+# ============================================================
+services:
+  moyue:
+    image: ghcr.io/yunziyuan/moyue-books:latest
+    container_name: moyue-books
+    ports:
+      - "18080:18080"
+    environment:
+      MB_DATA_DIR: /app/data
+      PORT: "18080"
+      # 受限网络下 Edge TTS 代理出网（二选一）
+      # EDGE_TTS_PROXY: "http://host.docker.internal:7890"
+      # HTTPS_PROXY: "http://host.docker.internal:7890"
+      # 讯飞在线 TTS（按量计费；也可只配 XF_API_PASSWORD 替代 APIKey/APISecret）
+      # XF_APP_ID: "your_app_id"
+      # XF_API_KEY: "your_api_key"
+      # XF_API_SECRET: "your_api_secret"
+      # DeepSeek TTS（按字符计费）
+      # DEEPSEEK_API_KEY: "sk-xxxxxxxx"
+      # 问题反馈邮件通道（未配置则自动禁用）
+      # FEEDBACK_MAIL_ACCOUNT: "yourname@163.com"
+      # FEEDBACK_MAIL_AUTH: "your_smtp_auth_code"
+    volumes:
+      # 数据持久化到本文件同目录的 ./data，升级/重装不会丢失
+      - ./data:/app/data
+    restart: unless-stopped

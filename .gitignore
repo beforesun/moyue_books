@@ -40,3 +40,7 @@ developer.csr
 developer.crt
 # fnpack 工具二进制（本地放在 fnos/fnpack，不入库）
 fnos/fnpack
+
+# 发布安装包（releases/ 下产物需入库，供用户直接下载）
+# 全局 *.fpk 规则会忽略飞牛包，此处对 releases/fnos 放行
+!releases/fnos/*.fpk
