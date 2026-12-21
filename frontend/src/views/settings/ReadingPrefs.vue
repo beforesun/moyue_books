@@ -100,6 +100,10 @@
           <span :style="{ fontFamily: f.value }">{{ f.label }}</span>
         </el-option>
       </el-select>
+      <div class="font-tip">
+        没有想要的字体？<el-link type="primary" :underline="false" @click="router.push('/settings?tab=fonts')">上传自定义字体</el-link>
+        <span class="font-tip-sub">字体需包含书中文字的字形，否则对应文字会回退到系统字体</span>
+      </div>
     </div>
 
     <!-- 书架使用习惯 -->
@@ -142,6 +146,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { RefreshLeft } from '@element-plus/icons-vue'
 import { loadReaderPrefs, saveReaderPrefs, resetReaderPrefs, READER_FONT_OPTIONS } from '@/utils/readerPrefs'
+import { fontApi, applyUserFontFaces, userFontFamily } from '@/api/font'
 import {
   shelfMode as sharedShelfMode,
   ensureShelfModeLoaded,
@@ -155,7 +160,19 @@ const prefs = ref(loadReaderPrefs())
 // 账号级偏好：各页面共享同一状态，保存到服务端后多端一致
 const shelfMode = computed(() => sharedShelfMode.value)
 const shelfSaving = ref(false)
-onMounted(ensureShelfModeLoaded)
+const customFonts = ref([])
+const loadFonts = async () => {
+  try {
+    customFonts.value = await fontApi.list()
+    applyUserFontFaces(customFonts.value)
+  } catch {
+    /* 字体列表加载失败不影响其它阅读偏好 */
+  }
+}
+onMounted(() => {
+  ensureShelfModeLoaded()
+  loadFonts()
+})
 
 const shelfModes = [
   {
@@ -214,7 +231,10 @@ const themeList = [
   }
 ]
 
-const fontOptions = READER_FONT_OPTIONS
+const fontOptions = computed(() => [
+  ...READER_FONT_OPTIONS,
+  ...customFonts.value.map((f) => ({ label: f.name, value: userFontFamily(f) }))
+])
 
 const setPref = (key, value) => {
   prefs.value = { ...prefs.value, [key]: value }
@@ -273,6 +293,15 @@ const resetAll = async () => {
   font-size: 13px;
   color: var(--el-color-primary);
   font-variant-numeric: tabular-nums;
+}
+.font-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.font-tip-sub {
+  display: block;
+  margin-top: 2px;
 }
 
 /* 主题卡片 */

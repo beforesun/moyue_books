@@ -142,6 +142,16 @@ type Setting struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// UserFont 用户上传的阅读字体（二进制存 uploads/fonts/<uid>/，数据库只存元信息）
+type UserFont struct {
+	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
+	UserID    uint      `json:"-" gorm:"not null;default:0;index:idx_user_fonts_user"`
+	Name      string    `json:"name" gorm:"size:128;not null"`
+	FileName  string    `json:"-" gorm:"size:128;not null"`
+	Size      int64     `json:"size"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // BookWithCollections 用于查询的图书关联收藏夹结构
 type BookWithCollections struct {
 	Book

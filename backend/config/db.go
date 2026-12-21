@@ -67,6 +67,7 @@ func InitDB() {
 		&models.AudiobookTask{},
 		&models.Library{},
 		&models.LibraryScanLog{},
+		&models.UserFont{},
 	)
 	if err != nil {
 		log.Fatal("failed to migrate database:", err)

@@ -39,6 +39,7 @@
 import { ref, computed, markRaw, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ReadingPrefs from './settings/ReadingPrefs.vue'
+import UserFonts from './settings/UserFonts.vue'
 import TtsSettings from './settings/TtsSettings.vue'
 import AccountSettings from './settings/AccountSettings.vue'
 import Appearance from './settings/Appearance.vue'
@@ -64,6 +65,13 @@ const allSections = [
     desc: '主题 · 字体 · 排版',
     icon: 'Reading',
     component: markRaw(ReadingPrefs)
+  },
+  {
+    key: 'fonts',
+    label: '字体管理',
+    desc: '上传 · 管理 · 阅读字体',
+    icon: 'Files',
+    component: markRaw(UserFonts)
   },
   {
     key: 'tts',

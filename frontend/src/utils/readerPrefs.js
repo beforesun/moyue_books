@@ -43,9 +43,18 @@ export const LEGACY_FONT_MAP = {
   'KaiTi, serif': READER_FONT_FAMILIES.kai
 }
 
+// 用户上传字体的 family 值形如 `"MoyueUserFont_12", serif`，由 api/font.js 生成。
+// 这里只校验格式，字体是否仍存在由各页面拉取列表后决定。
+const USER_FONT_VALUE_RE = /^"MoyueUserFont_(\d+)"(?:,\s*serif)?$/
+
+export function isUserFontFamily(value) {
+  return typeof value === 'string' && USER_FONT_VALUE_RE.test(value)
+}
+
 export function normalizeReaderFont(value) {
   if (!value) return DEFAULT_FONT_FAMILY
   const normalized = LEGACY_FONT_MAP[value] || value
+  if (isUserFontFamily(normalized)) return normalized
   return READER_FONT_OPTIONS.some((f) => f.value === normalized) ? normalized : DEFAULT_FONT_FAMILY
 }
 

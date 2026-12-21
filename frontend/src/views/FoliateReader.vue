@@ -454,6 +454,7 @@ import ScrollContinuousReader from './ScrollContinuousReader.vue'
 import BookSpreadReader from './BookSpreadReader.vue'
 
 import { bookApi } from '@/api/book'
+import { fontApi, applyUserFontFaces, buildUserFontFaceCSS, userFontFamily } from '@/api/font'
 import { notifyProgressUpdate } from '@/utils/progressSync'
 import { createProgressWriter } from '@/utils/progressWriter'
 import { getToken } from '@/api/auth'
@@ -634,8 +635,12 @@ const THEMES = {
 }
 const themeKeys = Object.keys(THEMES)
 
-// 字体选项统一来自 readerPrefs，保证设置页 / EPUB / PDF 三处完全一致
-const fontOptions = READER_FONT_OPTIONS
+// 字体选项统一来自 readerPrefs，并追加当前用户上传的字体
+const customFonts = ref([])
+const fontOptions = computed(() => [
+  ...READER_FONT_OPTIONS,
+  ...customFonts.value.map((f) => ({ label: f.name, value: userFontFamily(f) }))
+])
 
 // ============ 偏好（与设置页共用同一份 readerPrefs）============
 // 主题/字体/字号/行距统一使用共享键 theme / fontFamily / fontSize / lineHeight，
@@ -720,6 +725,7 @@ function buildCSS() {
   // 文字到纸张边缘的留白：移动端 5px（贴近屏幕边缘、内容更宽），桌面 48~96px（随视口宽度增长）
   const sidePad = isMobile.value ? '8px' : 'max(48px, 5vw)'
   return `
+    ${buildUserFontFaceCSS(customFonts.value)}
     html { font-size: ${fontSize.value}px !important; }
     body {
       font-size: 1em !important;
@@ -1738,6 +1744,11 @@ onMounted(async () => {
   window.addEventListener('pagehide', beaconReadingSession)
   window.addEventListener('beforeunload', onPageHide)
   prestartFileFetch() // 立即并行下载书籍文件，不等元数据/批注请求
+  // 用户字体异步加载：主文档供预览/PDF 文本层，EPUB iframe 由 continuousFontCss 注入
+  fontApi.list().then((fonts) => {
+    customFonts.value = fonts
+    applyUserFontFaces(fonts)
+  }).catch(() => {})
   // 阅读/朗读会话统计：EPUB 与 PDF 统一由本外壳计时上报
   startReadingSession()
   try {

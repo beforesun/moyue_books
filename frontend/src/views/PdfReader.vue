@@ -233,7 +233,7 @@
             <h4>字体</h4>
             <el-select v-model="fontFamily" style="width: 100%">
               <el-option
-                v-for="f in READER_FONT_OPTIONS"
+                v-for="f in fontOptions"
                 :key="f.value"
                 :label="f.label"
                 :value="f.value"
@@ -295,6 +295,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { bookApi } from '@/api/book'
+import { fontApi, applyUserFontFaces, buildUserFontFaceCSS, userFontFamily } from '@/api/font'
 import { reviewApi } from '@/api/review'
 import { wsApiBase } from '@/config'
 import { loadReaderPrefs, saveReaderPrefs, READER_FONT_OPTIONS } from '@/utils/readerPrefs'
@@ -385,6 +386,11 @@ const pageMargin = ref(
   typeof window !== 'undefined' && window.innerWidth <= 768 ? Math.min(savedPrefs.pageMargin, 16) : savedPrefs.pageMargin
 )
 const fontFamily = ref(savedPrefs.fontFamily)
+const customFonts = ref([])
+const fontOptions = computed(() => [
+  ...READER_FONT_OPTIONS,
+  ...customFonts.value.map((f) => ({ label: f.name, value: userFontFamily(f) }))
+])
 // 旧版纯黑主题键名为 'black'，与「设置 → 阅读偏好」及 EPUB 阅读器统一为 'pitch'
 // （否则设置页选纯黑后这里拿到 'pitch'，CSS 只匹配 'black' 会导致 PDF 丢失主题样式）
 let initTheme = savedPrefs.theme || 'light'
@@ -1769,6 +1775,7 @@ const rewriteEpubImages = (html, chapterIndex) => {
 const buildEpubBaseStyle = () => {
   const theme = themes.find(t => t.name === currentTheme.value) || themes[0]
   return `
+      ${buildUserFontFaceCSS(customFonts.value)}
       body {
         font-size: ${fontSize.value}px !important;
         line-height: ${lineHeight.value} !important;
@@ -3667,6 +3674,11 @@ watch(currentTheme, () => {
   }
 })
 
+// 用户字体列表异步到达时，已渲染的 EPUB iframe 需要补上 @font-face
+watch(customFonts, () => {
+  if (book.value?.file_type?.toLowerCase() !== 'pdf') updateEpubIframeStyles()
+})
+
 // === 生命周期 ===
 // 关闭/刷新/切换标签页时尽可能保存当前阅读位置与朗读断点
 const handlePageHide = () => { doSaveProgress(true) }
@@ -3674,6 +3686,10 @@ const handlePageHide = () => { doSaveProgress(true) }
 onMounted(() => {
   // 内嵌于 FoliateReader 外壳时，阅读/朗读会话由外壳统一计时上报，此处不再重复上报
   if (!props.embedded) startReadingSession()
+  fontApi.list().then((fonts) => {
+    customFonts.value = fonts
+    applyUserFontFaces(fonts)
+  }).catch(() => {})
   loadTtsSettings()
   loadBookInfo().then(() => {
     loadAnnotations()

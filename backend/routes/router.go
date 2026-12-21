@@ -18,9 +18,9 @@ import (
 )
 
 // corsMiddleware 自定义 CORS：
-// - 反射 Origin 并带 Vary，兼容携带凭据的跨域；
-// - 返回 Access-Control-Allow-Private-Network: true，支持「私有网络访问(PNA)」，
-//   使移动端 WebView(http://localhost) 能跨私有 IP(如 192.168.x.x) 访问本地服务。
+//   - 反射 Origin 并带 Vary，兼容携带凭据的跨域；
+//   - 返回 Access-Control-Allow-Private-Network: true，支持「私有网络访问(PNA)」，
+//     使移动端 WebView(http://localhost) 能跨私有 IP(如 192.168.x.x) 访问本地服务。
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if origin := c.GetHeader("Origin"); origin != "" {
@@ -175,7 +175,7 @@ func registerAPI(r *gin.Engine, prefix string) {
 			authed.PUT("/categories/rename", handlers.RenameCategory)
 			authed.DELETE("/categories/:name", handlers.DeleteCategory)
 			authed.POST("/categories/:name/books", handlers.AddBooksToCategory)
-		authed.DELETE("/categories/:name/books", handlers.RemoveBooksFromCategory)
+			authed.DELETE("/categories/:name/books", handlers.RemoveBooksFromCategory)
 
 			// 批注
 			authed.PUT("/annotations/:annotationId", handlers.UpdateAnnotation)
@@ -235,6 +235,12 @@ func registerAPI(r *gin.Engine, prefix string) {
 			// 账号级设置（存 Setting 表，多端共享）
 			authed.GET("/settings", handlers.GetUserSettings)
 			authed.PUT("/settings", handlers.UpdateUserSettings)
+
+			// 用户上传的阅读字体（文件按用户隔离，元信息存 UserFont 表）
+			authed.GET("/fonts", handlers.ListUserFonts)
+			authed.POST("/fonts", handlers.UploadUserFont)
+			authed.GET("/fonts/:id/file", handlers.ServeUserFont)
+			authed.DELETE("/fonts/:id", handlers.DeleteUserFont)
 
 			// 数据维护（一键去重复书架及无效数据）
 			authed.POST("/maintenance/cleanup", handlers.CleanupData)
