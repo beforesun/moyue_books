@@ -8,7 +8,9 @@
 # ============================================================
 
 # ---------- 1. 构建前端 ----------
-FROM node:18-alpine AS frontend
+# 前端产物是纯静态文件，与架构无关：固定用构建机平台（amd64）构建，
+# 避免 QEMU 模拟 arm64 跑 node 导致缓慢/异常。
+FROM --platform=$BUILDPLATFORM node:18-alpine AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -29,7 +31,9 @@ COPY backend/ ./
 COPY --from=frontend /dist ./html/dist
 # mobi 文本提取走 go-fitz 的 nocgo（purego）实现：编译期仍免 CGO，
 # 运行期需随附 libmupdf 共享库（见运行镜像）。
-RUN CGO_ENABLED=0 GOOS=linux go build -tags nocgo -trimpath -ldflags "-s -w" -o /out/moyue-server .
+# TARGETARCH 由 buildx 多平台构建注入（amd64/arm64），确保各平台二进制架构正确。
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -tags nocgo -trimpath -ldflags "-s -w" -o /out/moyue-server .
 
 # ---------- 3. 运行镜像 ----------
 FROM alpine:3.20
