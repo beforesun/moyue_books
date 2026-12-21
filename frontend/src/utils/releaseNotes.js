@@ -7,6 +7,16 @@ import { APP_VERSION } from './version'
 
 export const releaseNotes = [
   {
+    version: '1.0.6',
+    date: '2026-12-21',
+    changes: [
+      '新增用户自定义字体：可上传自有字体并在 EPUB / PDF 阅读器中选用',
+      '新增单本书籍字体设置，不同书籍可使用不同字体',
+      '优化媒体库文件夹监听：目录授权后自动恢复监听，无需重新保存媒体库或重启应用',
+      '修复若干已知问题'
+    ]
+  },
+  {
     version: '1.0.5',
     date: '2026-11-27',
     changes: [
@@ -74,8 +84,10 @@ export const releaseNotes = [
   }
 ]
 
-// 弹窗全局状态：登录成功后触发，由 App.vue 统一渲染
+// 弹窗全局状态：登录成功或已登录启动时触发，由 App.vue 统一渲染
 export const releaseNotesPopup = reactive({ visible: false })
+
+let checking = false
 
 export function getCurrentRelease() {
   return releaseNotes.find((item) => item.version === APP_VERSION)
@@ -83,17 +95,20 @@ export function getCurrentRelease() {
 
 // 已读状态存服务端 Setting 表（按账号），不受浏览器缓存 / 设备影响
 export async function maybeOpenReleaseNotes() {
-  if (!getCurrentRelease()) return
+  if (!getCurrentRelease() || checking) return
+  checking = true
   try {
     const { data } = await axios.get(`${API_BASE}/settings`)
     if (data?.release_notes_seen === APP_VERSION) return
     releaseNotesPopup.visible = true
   } catch {
-    // 读取失败时不打扰用户，下次登录再判断
+    // 读取失败时不打扰用户，下次启动或登录再判断
+  } finally {
+    checking = false
   }
 }
 
-// 关闭弹窗即记录当前版本已读；失败时下次登录仍会提示
+// 关闭弹窗即记录当前版本已读；失败时下次启动或登录仍会提示
 export function markReleaseNotesSeen() {
   return axios.put(`${API_BASE}/settings`, { release_notes_seen: APP_VERSION }).catch(() => {})
 }

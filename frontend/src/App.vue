@@ -3,7 +3,7 @@
     <!-- 首次使用协议门禁：同意后放行（分享预览页对外浏览豁免） -->
     <AgreementGate v-if="showAgreementGate" @agreed="onAgreementAgreed" />
 
-    <!-- 新版本安装后登录时提示本次更新内容（同一版本只显示一次） -->
+    <!-- 新版本安装后首次进入时提示本次更新内容（同一版本只显示一次） -->
     <ReleaseNotesDialog />
 
     <!-- 登录 / 分享预览等独立页面：全屏渲染，不套应用框架 -->
@@ -17,13 +17,15 @@
 </template>
 
 <script setup>
-import { computed, ref, watchEffect } from 'vue'
+import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import AgreementGate from '@/components/AgreementGate.vue'
 import MobileLayout from '@/components/MobileLayout.vue'
 import DesktopLayout from '@/components/DesktopLayout.vue'
 import ReleaseNotesDialog from '@/components/ReleaseNotesDialog.vue'
+import { getToken } from '@/api/auth'
 import { hasAgreedAgreement } from '@/utils/agreement'
+import { maybeOpenReleaseNotes } from '@/utils/releaseNotes'
 import { useDevice } from '@/utils/useDevice'
 
 const route = useRoute()
@@ -41,6 +43,17 @@ const showAgreementGate = computed(() => !agreementAgreed.value && !isSharePrevi
 const onAgreementAgreed = () => {
   agreementAgreed.value = true
 }
+
+// 升级后首次运行：已登录用户不会经过登录页，需在应用启动时检查版本更新说明。
+// 等协议门禁通过后再弹，避免与协议弹窗叠加；未登录时由 Login.vue 登录后触发。
+let startupNotesChecked = false
+const checkReleaseNotesOnStartup = () => {
+  if (startupNotesChecked || !agreementAgreed.value || !getToken()) return
+  startupNotesChecked = true
+  maybeOpenReleaseNotes()
+}
+onMounted(checkReleaseNotesOnStartup)
+watch(agreementAgreed, checkReleaseNotesOnStartup)
 
 // 登录、分享预览、服务器连接等独立页面：不套应用框架（移动端抽屉/顶栏），全屏渲染
 const isPublicPage = computed(() =>

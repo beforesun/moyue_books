@@ -79,7 +79,7 @@ cd fnos
 ./fnpack cert status    # 确认 Key / Cert 都不再显示 missing
 ```
 
-`./fnos/build.sh --pack` 会优先使用 `fnos/fnpack`（其次 PATH 中的 `fnpack`），在检测到 `fnos/developer.key` 与 `fnos/developer.crt` 后自动执行上述导入再打包，生成的 `.fpk` 自动带开发者签名；找不到 fnpack 时走内置打包器，产物**不带签名**。fnpack 1.3.x 默认只输出 `<appname>.fpk`，脚本会自动改名为历史统一格式 `moyue_<version>_<platform>.fpk`（如 `moyue_1.0.5_arm.fpk`）。GitHub Actions 当前未安装 fnpack，使用内置打包器出包，无需证书。
+`./fnos/build.sh --pack` 会优先使用 `fnos/fnpack`（其次 PATH 中的 `fnpack`），在检测到 `fnos/developer.key` 与 `fnos/developer.crt` 后自动执行上述导入再打包，生成的 `.fpk` 自动带开发者签名；找不到 fnpack 时走内置打包器，产物**不带签名**。fnpack 1.3.x 默认只输出 `<appname>.fpk`，脚本会自动改名为历史统一格式 `moyue_<version>_<platform>.fpk`（如 `moyue_1.0.6_arm.fpk`）。GitHub Actions 当前未安装 fnpack，使用内置打包器出包，无需证书。
 
 > 私钥与证书仅保存在本地，已加入 `.gitignore`，切勿提交到仓库或 CI 缓存。
 
