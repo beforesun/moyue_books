@@ -326,6 +326,10 @@ func UploadBook(c *gin.Context) {
 
 	// 后台异步解析目录，写入缓存
 	go ParseAndStoreTOC(book)
+	// 缺失封面时加入后台限速自动补全队列
+	if book.CoverPath == "" {
+		EnqueueAutoFillCover(book.ID, book.UserID)
+	}
 
 	c.JSON(http.StatusCreated, book)
 }
@@ -446,6 +450,9 @@ func UploadBooks(c *gin.Context) {
 
 			// 后台异步解析目录，写入缓存
 			go ParseAndStoreTOC(book)
+			if book.CoverPath == "" {
+				EnqueueAutoFillCover(book.ID, book.UserID)
+			}
 
 			results = append(results, map[string]interface{}{
 				"filename": fileHeader.Filename,

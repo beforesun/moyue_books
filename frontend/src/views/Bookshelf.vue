@@ -107,6 +107,15 @@
         >
           <el-icon><Select /></el-icon> {{ selectionMode ? '退出多选' : '多选' }}
         </el-button>
+        <el-button
+          size="small"
+          plain
+          :loading="autofillingCovers"
+          @click="triggerBatchAutoFillCovers"
+        >
+          <el-icon><Picture /></el-icon>
+          {{ autofillingCovers ? `补全中(${autofillProgressText})` : '补全封面' }}
+        </el-button>
         <div class="vt-group">
           <span class="vt-label">
             <el-icon><Sort /></el-icon> 排序
@@ -612,6 +621,61 @@ const clearSelection = () => {
 const toggleSelectionMode = () => {
   selectionMode.value = !selectionMode.value
   clearSelection()
+}
+
+// ===== 一键后台补全缺失封面 =====
+const autofillingCovers = ref(false)
+const autofillProgressText = ref('')
+let autofillPollTimer = null
+
+const stopAutofillPoll = () => {
+  if (autofillPollTimer) {
+    clearInterval(autofillPollTimer)
+    autofillPollTimer = null
+  }
+}
+
+const pollAutoFillStatus = async () => {
+  try {
+    const { data } = await bookApi.getAutoFillCoverStatus()
+    if (data?.running) {
+      autofillingCovers.value = true
+      const total = (data.processed || 0) + (data.queued || 0)
+      autofillProgressText.value = `${data.processed || 0}/${total}`
+      if ((data.succeeded || 0) > 0) {
+        loadBooks()
+      }
+    } else {
+      stopAutofillPoll()
+      if (autofillingCovers.value) {
+        autofillingCovers.value = false
+        autofillProgressText.value = ''
+        loadBooks()
+        ElMessage.success(`封面补全完成：成功 ${data?.succeeded || 0} 本，未匹配 ${data?.failed || 0} 本`)
+      }
+    }
+  } catch {
+    stopAutofillPoll()
+    autofillingCovers.value = false
+  }
+}
+
+const triggerBatchAutoFillCovers = async () => {
+  try {
+    const { data } = await bookApi.startBatchAutoFillCovers()
+    const totalMissing = data?.total_missing || 0
+    if (totalMissing === 0) {
+      ElMessage.info('当前所有图书都已有封面，无需补全')
+      return
+    }
+    autofillingCovers.value = true
+    autofillProgressText.value = `0/${totalMissing}`
+    ElMessage.success(`已将 ${totalMissing} 本缺失封面的图书加入后台补全队列（限速抓取中）`)
+    stopAutofillPoll()
+    autofillPollTimer = setInterval(pollAutoFillStatus, 3000)
+  } catch (e) {
+    ElMessage.error('启动封面补全失败')
+  }
 }
 
 const toggleBookSelection = (id, checked) => {

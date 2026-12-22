@@ -164,8 +164,10 @@ func registerAPI(r *gin.Engine, prefix string) {
 				books.GET("/:id/reviews", handlers.ListBookReviews)
 			}
 
-			// 外部封面代理预览（独立于 /books/:id，避免路由前缀冲突）
+			// 外部封面代理预览与后台自动补全（独立于 /books/:id，避免路由前缀冲突）
 			authed.GET("/covers/proxy", handlers.ProxyOnlineCover)
+			authed.POST("/covers/autofill", handlers.StartBatchAutoFillCovers)
+			authed.GET("/covers/autofill/status", handlers.GetAutoFillCoverStatus)
 
 			// 分享
 			shares := authed.Group("/shares")

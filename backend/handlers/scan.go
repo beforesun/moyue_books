@@ -331,6 +331,9 @@ func createBookRecord(uid uint, pb pendingBook) (string, uint) {
 	}
 	// 后台异步解析目录，写入缓存（经单连接池串行，不会引发锁冲突）
 	go ParseAndStoreTOC(pb.book)
+	if pb.book.CoverPath == "" {
+		EnqueueAutoFillCover(pb.book.ID, pb.book.UserID)
+	}
 	return "imported", pb.book.ID
 }
 

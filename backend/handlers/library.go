@@ -284,13 +284,13 @@ type existingBook struct {
 const scanDetailMax = 200
 
 type libraryScanSummary struct {
-	Added        int
-	Updated      int
-	Deleted      int
-	Failed       int
-	AddedList    []string
-	UpdatedList  []string
-	DeletedList  []string
+	Added       int
+	Updated     int
+	Deleted     int
+	Failed      int
+	AddedList   []string
+	UpdatedList []string
+	DeletedList []string
 }
 
 // runLibraryScan 执行一次媒体库扫描：
@@ -584,6 +584,9 @@ func importLibraryBook(uid uint, pb libPending, libCategory string, existingByPa
 			return libResult{state: "failed", path: pb.path, current: pb.book.Title}
 		}
 		go ParseAndStoreTOC(pb.book)
+		if pb.book.CoverPath == "" {
+			EnqueueAutoFillCover(pb.book.ID, pb.book.UserID)
+		}
 		sum.Added++
 		if len(sum.AddedList) < scanDetailMax {
 			sum.AddedList = append(sum.AddedList, pb.book.Title)
