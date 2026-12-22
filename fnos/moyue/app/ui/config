@@ -3,8 +3,9 @@
         "moyue.Application": {
             "title": "墨阅",
             "icon": "images/icon_{0}.png",
-            "type": "iframe",
-            "protocol": "",
+            "type": "url",
+            "protocol": "http",
+            "port": "${wizard_port}",
             "gatewayPrefix": "/app/moyue",
             "gatewaySocket": "moyue.sock",
             "url": "/app/moyue",

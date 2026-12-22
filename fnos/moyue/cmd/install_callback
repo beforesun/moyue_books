@@ -14,6 +14,14 @@ case "$PORT" in
 esac
 echo "${PORT}" > "${PORT_FILE}" 2>/dev/null || true
 
+# 桌面入口端口同步：替换 ui/config 中的 ${wizard_port} 占位符，
+# 让飞牛「常规」页的「访问端口」显示实际端口（网关模式下该 port 不参与路由）
+for f in "${TRIM_APPDEST}/ui/config" "${TRIM_APPDEST}/app/ui/config" "/var/apps/${TRIM_APPNAME:-moyue}/ui/config"; do
+  [ -f "$f" ] || continue
+  sed -E -i.bak -e 's|\$\{wizard_port\}|'"${PORT}"'|g' \
+                 -e 's|"port": *"[0-9]+"|"port": "'"${PORT}"'"|g' "$f" && rm -f "$f.bak"
+done
+
 # 直连访问范围：仅接受白名单值，默认 off（不监听 TCP，避免公网 IPv6 暴露）
 MODE="${wizard_direct_access:-off}"
 case "$MODE" in

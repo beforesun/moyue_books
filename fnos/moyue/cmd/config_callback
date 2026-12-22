@@ -16,6 +16,12 @@ case "${NEW_PORT}" in
 esac
 if [ -n "${NEW_PORT}" ]; then
   echo "${NEW_PORT}" > "${PORT_FILE}" 2>/dev/null || true
+  # 同步桌面入口端口，让飞牛「常规」页显示实际端口
+  for f in "${TRIM_APPDEST}/ui/config" "${TRIM_APPDEST}/app/ui/config" "/var/apps/${TRIM_APPNAME:-moyue}/ui/config"; do
+    [ -f "$f" ] || continue
+    sed -E -i.bak -e 's|\$\{wizard_port\}|'"${NEW_PORT}"'|g' \
+                   -e 's|"port": *"[0-9]+"|"port": "'"${NEW_PORT}"'"|g' "$f" && rm -f "$f.bak"
+  done
 fi
 
 # 直连访问范围校验：默认 off；仅 off/lan/all 三种值

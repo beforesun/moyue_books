@@ -170,7 +170,7 @@ docker run -d -p 18080:18080 -v "$(pwd)/data:/app/data" moyue-books
 | 运行时数据（持久化，卸载保留） | `TRIM_PKGVAR`   | 数据库 `moyue.db`、JWT 密钥存放于此         |
 | 用户共享数据                   | `TRIM_APPSHARE` | 上传文件默认存放于 `$TRIM_APPSHARE/uploads` |
 
-默认仅通过统一网关 `/app/moyue`（Unix Socket）访问，manifest 声明 `os_min_version=1.1.3100` 且不声明 `service_port`，不监听任何 TCP 端口，避免公网 IPv6/IPv4 直接暴露。用户如确有局域网直连 / 分享需求，可在飞牛「应用设置 → 直连访问」中主动开启：选择「仅 IPv4 局域网」绑定 `0.0.0.0`，选择「所有网卡」会绑定 `[::]` 双栈（含公网 IPv6，服务直接暴露，请谨慎）。开启后端口由向导 `wizard_port` 决定（默认 18080）。
+默认仅通过统一网关 `/app/moyue`（Unix Socket）访问，manifest 声明 `os_min_version=1.1.3100`。`service_port=18080` 仅用于飞牛「常规」页显示端口（配合 `checkport=false` 关闭端口探测），声明端口不等于后端监听——后端默认 `MB_LISTEN=off` 只监听网关 Socket，不绑定 TCP，避免公网 IPv6/IPv4 直接暴露。用户如确有局域网直连 / 分享需求，可在飞牛「应用设置 → 运行设置」中主动开启：选择「仅 IPv4 局域网」绑定 `0.0.0.0`，选择「所有网卡」会绑定 `[::]` 双栈（含公网 IPv6，服务直接暴露，请谨慎）。开启后端口由向导 `wizard_port` 决定（默认 18080）。
 
 #### 发布（自动构建 .fpk）
 
