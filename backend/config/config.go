@@ -2,6 +2,7 @@ package config
 
 import (
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +21,10 @@ type Config struct {
 type ServerConfig struct {
 	Port     int    `yaml:"port"`
 	LogLevel string `yaml:"log_level"`
+	// Listen 控制 TCP 直连端口的监听范围，取值见 listenMode()：
+	// auto（默认）/ off / loopback / lan / all / 显式 IP。
+	// 环境变量 MB_LISTEN 优先级更高。
+	Listen string `yaml:"listen"`
 }
 
 // DataConfig 数据目录配置（数据库、JWT 密钥、上传文件均存放于数据目录）
@@ -34,7 +39,8 @@ type DataConfig struct {
 var Cfg *Config
 
 // GatewaySocket 返回飞牛统一网关的 Unix Socket 路径（FNNAS_GATEWAY_SOCKET，fpk 启动脚本注入）。
-// 非空时后端仅监听该 socket，不绑定 TCP 端口，由飞牛网关反代外部访问，彻底规避端口冲突。
+// 非空时后端监听该 socket，由飞牛网关反代外部访问；TCP 直连端口默认随之关闭
+// （除非用户显式通过 MB_LISTEN 开启），避免公网暴露。
 func GatewaySocket() string { return os.Getenv("FNNAS_GATEWAY_SOCKET") }
 
 // GatewayPrefix 返回飞牛统一网关的 URL 前缀（FNNAS_GATEWAY_PREFIX，如 /app/moyue）。
@@ -71,6 +77,7 @@ func projectRoot() string {
 //	> 从 TRIM_PKGVAR 推导的共享目录（兜底）> <data_dir>/uploads。
 //
 // 端口默认：$TRIM_SERVICE_PORT（飞牛 fpk，用户可自定义）> $PORT > 配置文件 port > 18080。
+// TCP 监听范围默认：$MB_LISTEN > 配置文件 server.listen > auto（网关模式关闭 TCP；否则仅 127.0.0.1）。
 func Load() *Config {
 	Cfg = &Config{
 		Server: ServerConfig{Port: 18080, LogLevel: "info"},
@@ -107,7 +114,8 @@ func logTrimEnv() {
 	keys := []string{
 		"TRIM_APPDEST", "TRIM_PKGVAR", "TRIM_PKGETC",
 		"TRIM_APPSHARE", "TRIM_SERVICE_PORT", "TRIM_USERNAME", "TRIM_GROUPNAME",
-		"MB_DATA_DIR", "MB_UPLOAD_DIR", "MB_DB_PATH", "MB_CONFIG", "PORT",
+		"MB_DATA_DIR", "MB_UPLOAD_DIR", "MB_DB_PATH", "MB_CONFIG", "PORT", "MB_LISTEN",
+		"FNNAS_GATEWAY_SOCKET", "FNNAS_GATEWAY_PREFIX",
 	}
 	for _, k := range keys {
 		v := os.Getenv(k)
@@ -255,3 +263,65 @@ func DBPath() string        { return Cfg.Data.DBPath }
 func JWTSecretPath() string { return Cfg.Data.JWTSecretPath }
 func Port() string          { return strconv.Itoa(Cfg.Server.Port) }
 func LogLevel() string      { return Cfg.Server.LogLevel }
+
+// listenMode 归一化 TCP 监听范围配置（环境变量 MB_LISTEN 优先）。
+//
+//   - off / none / disabled / false / 0：完全关闭 TCP 直连端口
+//   - loopback / local / localhost：仅 127.0.0.1（本机可见，最安全）
+//   - lan / ipv4：0.0.0.0（仅 IPv4 局域网，不监听 IPv6）
+//   - all / any / public：空主机名，Go 会绑定 [::] 双栈（含公网 IPv6，高风险）
+//   - 其它值：按显式 IP 处理（IPv6 字面量自动加方括号）
+//
+// 未显式配置时：统一网关模式关闭 TCP；非网关模式仅 loopback。
+func listenMode() string {
+	v := os.Getenv("MB_LISTEN")
+	if v == "" && Cfg != nil {
+		v = Cfg.Server.Listen
+	}
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" || v == "auto" {
+		if GatewayMode() {
+			return "off"
+		}
+		return "loopback"
+	}
+	return v
+}
+
+// TCPListenAddr 返回 TCP 直连端口的监听地址；空串表示不监听 TCP。
+func TCPListenAddr() string {
+	mode := listenMode()
+	if mode == "" || mode == "off" || mode == "none" || mode == "disabled" || mode == "false" || mode == "0" {
+		return ""
+	}
+	port := Port()
+	switch mode {
+	case "loopback", "local", "localhost":
+		return net.JoinHostPort("127.0.0.1", port)
+	case "lan", "ipv4":
+		// 仅 IPv4 所有网卡，避免 Go 在空主机名时绑定 [::] 双栈从而监听公网 IPv6。
+		return net.JoinHostPort("0.0.0.0", port)
+	case "all", "any", "public":
+		// 显式选择：绑定所有网卡（含公网 IPv6），由调用方打印安全警告。
+		return net.JoinHostPort("", port)
+	default:
+		if ip := net.ParseIP(mode); ip != nil {
+			return net.JoinHostPort(mode, port)
+		}
+		log.Printf("warn: 无法识别的 MB_LISTEN=%q，已回退为仅回环监听（127.0.0.1）", mode)
+		return net.JoinHostPort("127.0.0.1", port)
+	}
+}
+
+// DirectAccessEnabled 是否启用 TCP 直连端口（分享链接据此决定是否使用端口直连）。
+func DirectAccessEnabled() bool { return TCPListenAddr() != "" }
+
+// PublicListenEnabled 是否把服务监听在所有网卡（含公网 IPv6），用于输出明确的安全风险提示。
+func PublicListenEnabled() bool {
+	switch listenMode() {
+	case "all", "any", "public":
+		return true
+	default:
+		return false
+	}
+}

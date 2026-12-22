@@ -46,7 +46,8 @@ COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 
 ENV MB_DATA_DIR=/app/data \
-    PORT=18080
+    PORT=18080 \
+    MB_LISTEN=lan
 EXPOSE 18080
 VOLUME ["/app/data"]
 

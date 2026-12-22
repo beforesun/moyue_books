@@ -27,11 +27,16 @@ func generateShareToken() string {
 }
 
 // GetShareConfig 公开返回分享所需的服务信息（无需登录）：
-// 端口为服务直连端口（飞牛 service_port），前端据此构造「端口直连」的分享链接，不走统一网关
+// 仅在用户显式开启 TCP 直连时才返回端口，前端据此构造「端口直连」分享链接；
+// 默认（统一网关模式）返回空端口，分享链接走同源网关路径，避免暴露服务端口。
 // GET /api/config/public
 func GetShareConfig(c *gin.Context) {
+	port := ""
+	if config.DirectAccessEnabled() {
+		port = config.Port()
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"port":           config.Port(),
+		"port":           port,
 		"gateway_mode":   config.GatewayMode(),
 		"gateway_prefix": config.GatewayPrefix(),
 	})

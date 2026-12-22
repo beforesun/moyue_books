@@ -113,6 +113,9 @@ cp backend/config.yaml.example backend/config.yaml
 ```yaml
 server:
   port: 18080
+  # 直连监听范围：auto（网关模式关闭 TCP / 否则仅 127.0.0.1）、off、loopback、
+  # lan（仅 IPv4）、all（含公网 IPv6，高风险）、或显式 IP。环境变量 MB_LISTEN 优先。
+  listen: auto
   log_level: info          # debug / info / warn / error
 data:
   data_dir: ""             # 数据目录，默认 backend/data/（飞牛环境为 $TRIM_PKGVAR）
@@ -153,7 +156,7 @@ docker run -d -p 18080:18080 -v "$(pwd)/data:/app/data" moyue-books
 ```
 
 - 数据目录（数据库、JWT 密钥、上传文件）挂载到容器 `/app/data`，对应宿主机 `./data`；升级只需重建镜像并保留该卷即可。
-- 可用环境变量：`MB_DATA_DIR`、`PORT`、`EDGE_TTS_PROXY` / `HTTPS_PROXY`、`FEEDBACK_MAIL_ACCOUNT` / `FEEDBACK_MAIL_AUTH`（详见「配置说明」）。
+- 可用环境变量：`MB_DATA_DIR`、`PORT`、`MB_LISTEN`（容器默认 `lan`，仅监听 IPv4 `0.0.0.0` 以配合端口映射；设为 `all` 会监听公网 IPv6，请谨慎）、`EDGE_TTS_PROXY` / `HTTPS_PROXY`、`FEEDBACK_MAIL_ACCOUNT` / `FEEDBACK_MAIL_AUTH`（详见「配置说明」）。
 - `.dockerignore` 已排除 `node_modules`、`frontend/dist`、`backend/html/dist`、`backend/data` 等，避免把本地产物与用户数据送进构建上下文。
 
 ### 飞牛 fnOS（fnpk）部署
@@ -167,7 +170,7 @@ docker run -d -p 18080:18080 -v "$(pwd)/data:/app/data" moyue-books
 | 运行时数据（持久化，卸载保留） | `TRIM_PKGVAR`   | 数据库 `moyue.db`、JWT 密钥存放于此         |
 | 用户共享数据                   | `TRIM_APPSHARE` | 上传文件默认存放于 `$TRIM_APPSHARE/uploads` |
 
-用户可在飞牛「应用管理」中修改服务端口，系统以 `TRIM_SERVICE_PORT` 注入并自动生效（优先级：`TRIM_SERVICE_PORT` > `PORT` > 配置文件 > 18080）。
+默认仅通过统一网关 `/app/moyue`（Unix Socket）访问，manifest 声明 `os_min_version=1.1.3100` 且不声明 `service_port`，不监听任何 TCP 端口，避免公网 IPv6/IPv4 直接暴露。用户如确有局域网直连 / 分享需求，可在飞牛「应用设置 → 直连访问」中主动开启：选择「仅 IPv4 局域网」绑定 `0.0.0.0`，选择「所有网卡」会绑定 `[::]` 双栈（含公网 IPv6，服务直接暴露，请谨慎）。开启后端口由向导 `wizard_port` 决定（默认 18080）。
 
 #### 发布（自动构建 .fpk）
 
@@ -198,6 +201,9 @@ docker run -d -p 18080:18080 -v "$(pwd)/data:/app/data" moyue-books
 | `MB_DB_PATH`            | 数据库文件路径                           |
 | `MB_JWT_SECRET`         | JWT 签名密钥（环境变量优先于密钥文件）   |
 | `PORT`                  | 服务监听端口                             |
+| `MB_LISTEN`             | TCP 监听范围：`auto` / `off`（默认网关模式关闭 TCP）/ `loopback` / `lan`（仅 IPv4）/ `all`（含公网 IPv6，高风险）/ 显式 IP |
+| `FNNAS_GATEWAY_SOCKET`  | 飞牛统一网关 Unix Socket 路径（fpk 启动时注入） |
+| `FNNAS_GATEWAY_PREFIX`  | 飞牛统一网关 URL 前缀（fpk 启动时注入，如 `/app/moyue`） |
 | `EDGE_TTS_PROXY`        | Edge TTS 代理地址（受限网络出网用）      |
 | `HTTPS_PROXY`           | 通用 HTTPS 代理（Edge TTS 亦可经此出网） |
 | `XF_APP_ID`             | 讯飞 TTS 应用 AppID（启用讯飞引擎必需） |

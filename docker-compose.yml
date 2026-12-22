@@ -8,6 +8,9 @@ services:
     environment:
       MB_DATA_DIR: /app/data
       PORT: "18080"
+      # 容器内需监听 0.0.0.0 才能被 ports 映射访问；不会监听公网 IPv6。
+      # 如需完全禁止直连可设为 off，或改为 loopback 仅容器本机可见。
+      MB_LISTEN: "lan"
       # 受限网络下 Edge TTS 代理出网（二选一）
       # EDGE_TTS_PROXY: "http://host.docker.internal:7890"
       # HTTPS_PROXY: "http://host.docker.internal:7890"

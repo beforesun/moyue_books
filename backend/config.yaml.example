@@ -8,7 +8,7 @@
 #   4. backend/config.yaml （backend 项目根，独立开发/调试/打包时默认读取）
 #
 # 所有配置项均可被同名环境变量覆盖：
-#   MB_DATA_DIR / MB_UPLOAD_DIR / MB_DB_PATH / MB_JWT_SECRET / PORT
+#   MB_DATA_DIR / MB_UPLOAD_DIR / MB_DB_PATH / MB_JWT_SECRET / PORT / MB_LISTEN
 #
 # TTS 云端引擎凭据（仅在服务端读取，不写入配置文件；未配置则引擎列表中不可用）：
 #   讯飞：XF_APP_ID + XF_API_KEY + XF_API_SECRET（或 XF_API_PASSWORD），可选 XF_TTS_VOICE / XF_TTS_WS_URL
@@ -33,6 +33,15 @@
 server:
   # 服务监听端口（可用环境变量 PORT 覆盖）
   port: 18080
+  # TCP 直连端口监听范围（可用环境变量 MB_LISTEN 覆盖，优先级更高）：
+  #   auto     （默认）统一网关模式关闭 TCP；其它场景仅 127.0.0.1
+  #   off      完全关闭 TCP，仅 Unix Socket（最安全）
+  #   loopback 仅 127.0.0.1
+  #   lan      仅 IPv4 0.0.0.0（局域网，不监听 IPv6）
+  #   all      所有网卡含公网 IPv6（高风险，服务直接暴露，请谨慎）
+  #   也可填显式 IP（如 192.168.1.10）
+  # 注意：绑定 [::]/0.0.0.0 会让服务不经过网关登录校验直接暴露到网络。
+  listen: auto
   # 运行日志级别：debug / info / warn / error
   # 日志同时输出到控制台与 <data_dir>/logs/moyue.log（默认 20MB 自动轮转，保留最近 3 份），
   # 用于排查问题；访问日志 5xx=error、4xx=warn、其余=info（静态资源/书籍资源等高频请求不记录）

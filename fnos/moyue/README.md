@@ -11,7 +11,7 @@ fnos/
 ├── build.sh              # 一键构建 + 打包脚本（架构参数 / --pack / --skip-web）
 ├── icon-src/             # 图标源文件
 └── moyue/                # 应用目录（= fpk 包根）
-    ├── manifest          # 应用描述（key=value）：appname、version、service_port 等
+    ├── manifest          # 应用描述（key=value）：appname、version、os_min_version 等
     ├── config/
     │   ├── privilege     # 应用运行用户（JSON）
     │   └── resource      # 资源声明：data-share → 创建 shares/ 并注入 TRIM_APPSHARE
@@ -85,22 +85,31 @@ cd fnos
 
 ## 访问方式
 
-- **统一网关**：桌面图标打开，即 `https://<NAS>/app/moyue`（Unix Socket + `gatewayPrefix`）
-- **直连端口**：`http://<NAS IP>:18080`（书籍分享链接、局域网直连）
+- **统一网关（默认且唯一开放入口）**：桌面图标打开，即 `https://<NAS>/app/moyue`。
+  入口在 `app/ui/config` 用 `gatewayPrefix=/app/moyue` + `gatewaySocket=moyue.sock` 注册，
+  服务实际监听 `${TRIM_APPDEST}/moyue.sock`（即 `target/` 目录），网关先校验 NAS 登录状态再反代。
+- **直连端口（默认关闭，需用户主动开启）**：应用设置 →「直连访问」中选择开启后，才会额外监听 TCP 端口
+  （默认 18080），供局域网直连与书籍分享链接使用。选择「仅 IPv4 局域网」只绑定 `0.0.0.0`；
+  选择「所有网卡」会绑定 `[::]` 双栈（含公网 IPv6），**服务将直接暴露到网络且不经过网关登录校验，请谨慎**。
 
-两者由同一进程双入口提供，互不冲突；端口可在应用设置中修改（`TRIM_SERVICE_PORT`）。
+`manifest` 声明 `os_min_version=1.1.3100`（统一网关最低系统版本，x86 / ARM 包均使用本 manifest），
+且不声明 `service_port` / `checkport`，因此不会向系统申请或探测固定端口。
 
 ## 环境变量约定（后端自动识别）
 
 | 环境变量 | 安装后目录 | 用途 |
 |---------|-----------|------|
-| `TRIM_PKGVAR` | `/vol*/@appdata/moyue` | 数据库 `moyue.db`、JWT 密钥、日志 |
+| `TRIM_PKGVAR` | `/vol*/@appdata/moyue` | 数据库 `moyue.db`、JWT 密钥、日志、持久化配置 `access.conf` / `port.conf` |
 | `TRIM_PKGETC` | `/vol*/@appconf/moyue` | 只读配置 `config.yaml` |
 | `TRIM_APPSHARE` | `/vol*/@appshare/moyue` | 上传文件 `uploads/`（用户可在"文件管理"直接访问） |
-| `TRIM_APPDEST` | `/vol*/@appcenter/moyue` | 程序目录（含 `bin/moyue`） |
-| `TRIM_SERVICE_PORT` | - | 服务端口（用户自定义） |
+| `TRIM_APPDEST` | `/vol*/@appcenter/moyue` | 程序目录（含 `bin/moyue` 与网关 Socket `moyue.sock`） |
+| `FNNAS_GATEWAY_SOCKET` | - | 网关 Socket 路径，由 `cmd/main` 注入 `${TRIM_APPDEST}/moyue.sock` |
+| `FNNAS_GATEWAY_PREFIX` | - | 网关前缀 `/app/moyue`，由 `cmd/main` 注入 |
+| `MB_LISTEN` | - | 直连监听范围：`off`（默认）/ `lan`（仅 IPv4）/ `all`（含公网 IPv6，高风险）/ `loopback` |
+| `PORT` | - | 直连端口（仅在开启直连时生效），默认 18080 |
 
-端口优先级：`TRIM_SERVICE_PORT` > `PORT` > 配置文件 `port` > 18080
+直连端口优先级：`PORT` > 持久化配置 `port.conf` > 向导 `wizard_port` > 默认 18080。
+网关模式下 `MB_LISTEN=off` 时后端完全不监听 TCP，从根源上避免公网 IPv6/IPv4 暴露。
 
 ## 上传文件在共享目录（TRIM_APPSHARE）
 

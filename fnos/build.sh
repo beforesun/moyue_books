@@ -25,6 +25,8 @@
 # 说明：
 #   - 前端产物通过 //go:embed 内嵌进二进制，故包内不再单独附带 web/dist
 #   - 网关前缀固定 /app/moyue（见 app/ui/config 与 cmd/main），打包时注入 VITE_BASE
+#   - manifest 声明 os_min_version=1.1.3100（统一网关最低系统版本，x86/ARM 共用本 manifest）
+#   - 默认仅监听网关 Unix Socket，不监听 TCP；直连端口需用户在应用设置中主动开启
 #   - SQLite 使用纯 Go 驱动（glebarez/sqlite），无需 CGO，可静态交叉编译
 # =============================================================================
 set -euo pipefail
@@ -237,5 +239,7 @@ info "  fnOS 应用目录就绪: fnos/moyue"
 info "  生成 .fpk: ./fnos/build.sh ${ARCH_IN} --pack （或用官方 fnpack build -d fnos/moyue）"
 info "  签名: fnos/ 目录放 fnpack + developer.key/developer.crt，--pack 时自动导入证书"
 info "  然后在飞牛 fnOS 应用中心手动安装生成的 .fpk"
-info "  默认端口: 18080（网关入口 /app/moyue，也可直接用 IP:18080 访问）"
+info "  默认入口: 统一网关 /app/moyue（仅 Unix Socket，不监听 TCP）"
+info "  直连端口: 默认关闭；用户可在应用设置中主动开启（含公网 IPv6 风险提示）"
+info "  最低系统: fnOS 1.1.3100（manifest os_min_version）"
 info "============================================================"

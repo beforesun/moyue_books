@@ -25,14 +25,15 @@ start_process() {
     # run cmd to start process
     cd ${TRIM_APPDEST}
 
-    # 统一网关模式：监听 Unix Socket（需与 app/ui/config 的 gatewaySocket 文件名一致），
-    # 网关前缀需与 ui/config 的 gatewayPrefix 一致；清理上次残留的 socket 文件
+    # 统一网关：Socket 必须放在 target 目录（${TRIM_APPDEST}），
+    # 文件名与 app/ui/config 的 gatewaySocket 一致，前缀与 gatewayPrefix 一致。
     GATEWAY_SOCKET="${TRIM_APPDEST}/moyue.sock"
     GATEWAY_PREFIX="/app/moyue"
     rm -f "${GATEWAY_SOCKET}"
 
-    # 决定监听端口（优先级：持久化配置 port.conf > 向导字段 wizard_port > 系统注入 TRIM_SERVICE_PORT > 默认 18080）
+    # 直连端口（仅在用户主动开启时生效）
     PORT_FILE="${TRIM_PKGVAR}/port.conf"
+    ACCESS_FILE="${TRIM_PKGVAR}/access.conf"
     APP_PORT=""
     if [ -f "$PORT_FILE" ]; then
       APP_PORT="$(tr -d '[:space:]' < "$PORT_FILE")"
@@ -45,15 +46,25 @@ start_process() {
     fi
     [ -z "$APP_PORT" ] && APP_PORT="18080"
 
+    # 直连访问范围：用户主动选择，默认 off（不监听 TCP，避免公网 IPv6 暴露）
+    #   off -> 仅统一网关；lan -> 仅 IPv4 局域网；all -> 所有网卡含公网 IPv6（高风险）
+    DIRECT_MODE="off"
+    if [ -f "$ACCESS_FILE" ]; then
+      DIRECT_MODE="$(tr -d '[:space:]' < "$ACCESS_FILE")"
+    fi
+    case "$DIRECT_MODE" in
+      off|lan|all) ;;
+      *) DIRECT_MODE="off" ;;
+    esac
+
     chmod +x "${APP_BIN}" 2>/dev/null || true
 
-    # 关键：直接执行，不用 bash -c；注入网关与端口环境变量
-    # 后端 applyEnv 中 TRIM_SERVICE_PORT 优先级高于 PORT，故此处显式移除 TRIM_SERVICE_PORT，
-    # 以 PORT 作为唯一端口来源，保证向导/常规的端口修改一定生效
+    # 直接执行；unset TRIM_SERVICE_PORT 使 PORT 成为唯一端口来源。
+    # MB_LISTEN 由用户选择决定，后端据此决定是否监听 TCP。
     unset TRIM_SERVICE_PORT
     env TRIM_APPSHARE="${TRIM_APPSHARE}" TRIM_PKGVAR="${TRIM_PKGVAR}" \
         FNNAS_GATEWAY_SOCKET="${GATEWAY_SOCKET}" FNNAS_GATEWAY_PREFIX="${GATEWAY_PREFIX}" \
-        PORT="${APP_PORT}" "${APP_BIN}" >> ${LOG_FILE} 2>&1 &
+        MB_LISTEN="${DIRECT_MODE}" PORT="${APP_PORT}" "${APP_BIN}" >> ${LOG_FILE} 2>&1 &
  
 
     # write pid to pidfile

@@ -49,26 +49,57 @@ func main() {
 	// 设置路由
 	r := routes.SetupRouter()
 
-	// 统一网关模式：监听 Unix Socket（由飞牛网关反代），
-	// 同时监听 TCP 端口（飞牛 service_port / 书籍分享外部直连），两种入口互不冲突
+	// serve 用同一套路由同时服务 Unix Socket 与 TCP 监听。
+	serve := func(ln net.Listener, name string) {
+		if err := (&http.Server{Handler: r}).Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("failed to serve %s: %v", name, err)
+		}
+	}
+
+	// 统一网关模式：监听 Unix Socket（由飞牛网关反代），请求保留 /app/moyue 前缀。
+	// Socket 必须放在 target 目录（${TRIM_APPDEST}），文件名与 ui/config 的 gatewaySocket 一致。
+	var gwLn net.Listener
 	if socket := config.GatewaySocket(); socket != "" {
 		os.Remove(socket) // 清理上次残留的 socket 文件
-		listener, err := net.Listen("unix", socket)
+		ln, err := net.Listen("unix", socket)
 		if err != nil {
 			log.Fatal("failed to listen unix socket:", err)
 		}
 		os.Chmod(socket, 0660) // 应用用户与网关进程可读写，避免他用户访问
+		gwLn = ln
 		log.Println("Server listening on unix socket:", socket)
-		go func() {
-			if err := (&http.Server{Handler: r}).Serve(listener); err != nil {
-				log.Fatal("failed to serve unix socket:", err)
-			}
-		}()
 	}
 
-	// TCP 端口：本地开发 / 飞牛 service_port（TRIM_SERVICE_PORT）直连，供书籍分享等外部访问
-	log.Println("Server starting on http://localhost:" + config.Port())
-	if err := r.Run(":" + config.Port()); err != nil {
-		log.Fatal("failed to start server:", err)
+	// TCP 直连端口：默认关闭（统一网关模式）或仅回环（本地/独立部署），
+	// 避免绑定 [::]/0.0.0.0 导致服务（含公网 IPv6）直接暴露。
+	// 仅当用户通过 MB_LISTEN 显式选择后才监听，并打印明确的安全风险提示。
+	tcpAddr := config.TCPListenAddr()
+	var tcpLn net.Listener
+	if tcpAddr != "" {
+		if config.PublicListenEnabled() {
+			log.Printf("[安全警告] TCP 将监听所有网卡（含公网 IPv6）：%s —— 服务会被直接暴露到网络，"+
+				"任何能访问该地址的人都可尝试登录；请确认已配置鉴权与防火墙，否则请勿开启。", tcpAddr)
+		}
+		ln, err := net.Listen("tcp", tcpAddr)
+		if err != nil {
+			log.Fatal("failed to listen tcp:", err)
+		}
+		tcpLn = ln
+		log.Println("Server listening on tcp:", tcpAddr)
+	} else {
+		log.Println("TCP direct access disabled; only unix socket / loopback is available")
+	}
+
+	// 至少一个监听入口：TCP 在前台阻塞，Unix Socket 退居后台；未开启 TCP 时由 Socket 阻塞。
+	switch {
+	case tcpLn != nil && gwLn != nil:
+		go serve(gwLn, "unix socket")
+		serve(tcpLn, "tcp "+tcpAddr)
+	case tcpLn != nil:
+		serve(tcpLn, "tcp "+tcpAddr)
+	case gwLn != nil:
+		serve(gwLn, "unix socket")
+	default:
+		log.Fatal("no listener configured: set FNNAS_GATEWAY_SOCKET or MB_LISTEN")
 	}
 }

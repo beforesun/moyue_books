@@ -3,13 +3,12 @@
         "moyue.Application": {
             "title": "墨阅",
             "icon": "images/icon_{0}.png",
-            "type": "url",
-            "protocol": "http",
-            "port": "${wizard_port}",
-            "gatewaySocket": "moyue.sock",
+            "type": "iframe",
+            "protocol": "",
             "gatewayPrefix": "/app/moyue",
+            "gatewaySocket": "moyue.sock",
             "url": "/app/moyue",
-            "allUsers": false
+            "allUsers": true
         }
     }
 }
