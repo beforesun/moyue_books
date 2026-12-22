@@ -48,6 +48,14 @@
             style="display: none"
             @change="handleCoverChange"
           />
+          <el-button
+            class="online-cover-btn"
+            size="small"
+            plain
+            @click="openOnlineCoverDialog"
+          >
+            <el-icon><Search /></el-icon> 在线匹配封面
+          </el-button>
         </div>
       </el-col>
 
@@ -58,6 +66,16 @@
 
           <div class="detail-meta">
             <span v-if="book.file_type" class="type-tag">{{ book.file_type.toUpperCase() }}</span>
+            <el-tag
+              v-if="otherFormats.length > 0"
+              size="small"
+              type="warning"
+              effect="light"
+              class="other-formats-tag"
+              @click="downloadDialogVisible = true"
+            >
+              另有 {{ otherFormats.map(f => (f.file_type || '').toUpperCase()).join(' / ') }} 版本
+            </el-tag>
             <el-tag v-if="book.publisher" size="small" type="info" effect="plain">{{ book.publisher }}</el-tag>
             <el-tag v-if="book.publish_date" size="small" type="info" effect="plain">{{ book.publish_date }}</el-tag>
             <el-tag v-if="book.language" size="small" type="info" effect="plain">{{ book.language }}</el-tag>
@@ -124,7 +142,7 @@
               </el-icon>
               {{ bookCollections.length > 0 ? '已收藏' : '收藏' }}
             </el-button>
-            <el-button size="large" @click="downloadBook">
+            <el-button size="large" @click="handleDownloadClick">
               <el-icon><Download /></el-icon> 下载
             </el-button>
             <el-button size="large" @click="openShareDialog">
@@ -293,6 +311,108 @@
         </div>
       </div>
     </el-dialog>
+
+    <!-- 在线匹配封面弹窗 -->
+    <el-dialog
+      v-model="onlineCoverVisible"
+      title="在线匹配封面"
+      width="680px"
+      class="online-cover-dialog"
+    >
+      <div class="online-cover-bar">
+        <el-input
+          v-model="onlineCoverQuery"
+          placeholder="输入书名或 ISBN 搜索封面"
+          clearable
+          @keyup.enter="searchOnlineCovers"
+        />
+        <el-select v-model="onlineCoverSource" style="width: 145px">
+          <el-option label="全部来源" value="all" />
+          <el-option label="微信读书" value="weread" />
+          <el-option label="豆瓣图书" value="douban" />
+          <el-option label="Google Books" value="google" />
+          <el-option label="Open Library" value="openlibrary" />
+        </el-select>
+        <el-button type="primary" :loading="searchingCovers" @click="searchOnlineCovers">
+          <el-icon><Search /></el-icon> 搜索
+        </el-button>
+      </div>
+
+      <div v-loading="searchingCovers" class="online-cover-body">
+        <div v-if="!searchingCovers && onlineCoverCandidates.length === 0" class="online-cover-empty">
+          暂未匹配到候选封面，可尝试精简书名或切换数据源重新搜索
+        </div>
+        <div v-else class="online-cover-grid">
+          <div
+            v-for="item in onlineCoverCandidates"
+            :key="item.cover_url"
+            class="online-cover-card"
+            :class="{ 'is-applying': applyingCoverUrl === item.cover_url }"
+            @click="applyOnlineCover(item)"
+          >
+            <div class="online-cover-thumb-wrap">
+              <img
+                :src="onlineCoverProxyUrl(item.cover_url)"
+                :alt="item.title || 'cover'"
+                class="online-cover-thumb"
+                loading="lazy"
+              />
+              <span class="online-cover-source">{{ formatCoverSource(item.source) }}</span>
+              <div v-if="applyingCoverUrl === item.cover_url" class="online-cover-mask">
+                应用中...
+              </div>
+            </div>
+            <div class="online-cover-meta">
+              <div class="online-cover-title" :title="item.title">{{ item.title || '未命名' }}</div>
+              <div class="online-cover-author" :title="item.author">{{ item.author || '未知作者' }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- 多格式下载提示弹窗 -->
+    <el-dialog
+      v-model="downloadDialogVisible"
+      title="选择下载格式"
+      width="500px"
+      align-center
+      append-to-body
+      class="download-variants-dialog"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        class="download-variants-tip"
+        :title="`当前图书同一版本存在多个格式（${allDownloadVariants.map(v => v.file_type.toUpperCase()).join(' / ')}），请选择要下载的文件：`"
+      />
+      <div class="download-variants-list">
+        <div
+          v-for="v in allDownloadVariants"
+          :key="v.id"
+          class="download-variant-item"
+        >
+          <div class="download-variant-info">
+            <div class="download-variant-head">
+              <span class="type-tag">{{ v.file_type.toUpperCase() }}</span>
+              <el-tag v-if="v.isCurrent" size="small" type="success" effect="plain">当前展示</el-tag>
+              <span class="download-variant-size">{{ formatFileSize(v.file_size) }}</span>
+            </div>
+            <div class="download-variant-name" :title="v.file_name">{{ v.file_name }}</div>
+          </div>
+          <el-button
+            type="primary"
+            size="small"
+            plain
+            :loading="downloadingId === v.id"
+            @click="downloadBookById(v.id, v.file_name)"
+          >
+            <el-icon><Download /></el-icon> 下载
+          </el-button>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -313,6 +433,17 @@ const book = ref(null)
 const loading = ref(false)
 const editDialogVisible = ref(false)
 const coverInput = ref(null)
+const coverVersion = ref(0)
+const downloadDialogVisible = ref(false)
+const downloadingId = ref(null)
+
+// ===== 在线匹配封面 =====
+const onlineCoverVisible = ref(false)
+const onlineCoverQuery = ref('')
+const onlineCoverSource = ref('all')
+const onlineCoverCandidates = ref([])
+const searchingCovers = ref(false)
+const applyingCoverUrl = ref('')
 
 // ===== 收藏到收藏夹 =====
 const collectVisible = ref(false)
@@ -505,7 +636,11 @@ const tags = computed(() => {
   }
 })
 
-const coverUrl = (id) => bookApi.coverUrl(id)
+const coverUrl = (id) => {
+  const base = bookApi.coverUrl(id)
+  if (!coverVersion.value) return base
+  return `${base}${base.includes('?') ? '&' : '?'}v=${coverVersion.value}`
+}
 
 const formatAuthors = (authors) => {
   if (!authors) return '未知作者'
@@ -590,17 +725,58 @@ const deleteBook = async () => {
   }
 }
 
-const downloadBook = async () => {
+const otherFormats = computed(() => {
+  return Array.isArray(book.value?.other_formats) ? book.value.other_formats : []
+})
+
+const allDownloadVariants = computed(() => {
+  if (!book.value) return []
+  const currentName = (book.value.file_path || '').split(/[\\/]/).pop() || `${book.value.title || 'book'}.${book.value.file_type || ''}`
+  return [
+    {
+      id: book.value.id,
+      file_type: (book.value.file_type || '').toLowerCase(),
+      file_size: book.value.file_size || 0,
+      file_name: currentName,
+      isCurrent: true
+    },
+    ...otherFormats.value.map(item => ({
+      ...item,
+      file_type: (item.file_type || '').toLowerCase(),
+      isCurrent: false
+    }))
+  ]
+})
+
+const formatFileSize = (bytes) => {
+  if (!bytes || bytes <= 0) return '未知大小'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const handleDownloadClick = () => {
+  if (otherFormats.value.length > 0) {
+    downloadDialogVisible.value = true
+    return
+  }
+  downloadBookById(props.id)
+}
+
+const downloadBookById = async (targetId, fallbackName = 'book') => {
+  downloadingId.value = targetId
   try {
-    const { data, headers } = await bookApi.downloadBook(props.id)
+    const { data, headers } = await bookApi.downloadBook(targetId)
     const blob = new Blob([data])
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    const filename = headers['content-disposition']?.match(/filename="(.+)"/)?.[1] || 'book'
+    const filename = headers['content-disposition']?.match(/filename="(.+)"/)?.[1] || fallbackName
     link.download = filename
     link.click()
   } catch (e) {
     ElMessage.error('下载失败')
+  } finally {
+    downloadingId.value = null
   }
 }
 
@@ -611,12 +787,68 @@ const handleCoverChange = async (e) => {
   if (!file) return
   try {
     await bookApi.uploadCover(props.id, file)
+    coverVersion.value = Date.now()
     ElMessage.success('封面已更新')
     loadBook()
   } catch (err) {
     ElMessage.error('封面上传失败')
   }
   e.target.value = ''
+}
+
+const onlineCoverProxyUrl = (url) => bookApi.onlineCoverProxyUrl(url)
+
+const formatCoverSource = (source) => {
+  const map = {
+    weread: '微信读书',
+    douban: '豆瓣',
+    google: 'Google',
+    openlibrary: 'OpenLibrary'
+  }
+  return map[source] || source
+}
+
+const openOnlineCoverDialog = () => {
+  onlineCoverQuery.value = book.value?.title || ''
+  onlineCoverSource.value = 'all'
+  onlineCoverVisible.value = true
+  searchOnlineCovers()
+}
+
+const searchOnlineCovers = async () => {
+  if (!onlineCoverQuery.value.trim() && !book.value?.isbn) {
+    ElMessage.warning('请输入书名或 ISBN')
+    return
+  }
+  searchingCovers.value = true
+  try {
+    const { data } = await bookApi.searchOnlineCovers(props.id, {
+      q: onlineCoverQuery.value.trim(),
+      source: onlineCoverSource.value
+    })
+    onlineCoverCandidates.value = data.candidates || []
+  } catch (err) {
+    onlineCoverCandidates.value = []
+    ElMessage.error(err?.response?.data?.error || '搜索在线封面失败')
+  } finally {
+    searchingCovers.value = false
+  }
+}
+
+const applyOnlineCover = async (item) => {
+  if (applyingCoverUrl.value) return
+  applyingCoverUrl.value = item.cover_url
+  try {
+    await bookApi.fetchOnlineCover(props.id, item.cover_url)
+    coverVersion.value = Date.now()
+    ElMessage.success('封面已更新')
+    onlineCoverVisible.value = false
+    loadBook()
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.error || '下载封面失败，请尝试其他候选图')
+  } finally {
+    applyingCoverUrl.value = ''
+  }
 }
 
 onMounted(() => {
@@ -1272,5 +1504,167 @@ onActivated(() => {
   .book-detail :deep(.el-form-item__content) {
     margin-left: 0 !important;
   }
+}
+
+.online-cover-btn {
+  margin-top: 10px;
+  width: 100%;
+  max-width: 240px;
+}
+
+.online-cover-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.online-cover-body {
+  min-height: 220px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.online-cover-empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+}
+
+.online-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 14px;
+}
+
+.online-cover-card {
+  cursor: pointer;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.online-cover-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--app-primary, #409eff);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+.online-cover-card.is-applying {
+  pointer-events: none;
+  opacity: 0.75;
+}
+
+.online-cover-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: var(--el-fill-color-light);
+  overflow: hidden;
+}
+
+.online-cover-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.online-cover-source {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.online-cover-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.online-cover-meta {
+  padding: 8px;
+}
+
+.online-cover-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.online-cover-author {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.other-formats-tag {
+  cursor: pointer;
+}
+
+.download-variants-tip {
+  margin-bottom: 14px;
+}
+
+.download-variants-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.download-variant-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-blank);
+}
+
+.download-variant-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.download-variant-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.download-variant-size {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.download-variant-name {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

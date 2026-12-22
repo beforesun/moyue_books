@@ -144,6 +144,8 @@ func registerAPI(r *gin.Engine, prefix string) {
 				books.GET("/:id/file", handlers.ServeBookFile)
 				books.GET("/:id/cover", handlers.GetBookCover)
 				books.POST("/:id/cover", handlers.UploadCover)
+				books.GET("/:id/cover/search", handlers.SearchOnlineCovers)
+				books.POST("/:id/cover/fetch", handlers.FetchOnlineCover)
 				books.PATCH("/:id/metadata", handlers.UpdateBookMetadata)
 				books.GET("/:id/download", handlers.DownloadBook)
 				books.PUT("/:id/progress", handlers.UpdateProgress)
@@ -161,6 +163,9 @@ func registerAPI(r *gin.Engine, prefix string) {
 				books.GET("/:id/shares", handlers.ListShares)
 				books.GET("/:id/reviews", handlers.ListBookReviews)
 			}
+
+			// 外部封面代理预览（独立于 /books/:id，避免路由前缀冲突）
+			authed.GET("/covers/proxy", handlers.ProxyOnlineCover)
 
 			// 分享
 			shares := authed.Group("/shares")

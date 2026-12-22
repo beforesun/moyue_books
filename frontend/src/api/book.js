@@ -125,6 +125,24 @@ export const bookApi = {
       : req
   },
 
+  // 在线搜索候选封面（微信读书 / 豆瓣 / Google Books / Open Library）
+  searchOnlineCovers(id, params = {}) {
+    return axios.get(`${API_BASE}/books/${id}/cover/search`, { params })
+  },
+
+  // 代理预览外部候选封面（避免防盗链导致 403）
+  onlineCoverProxyUrl(url) {
+    return withToken(`${API_BASE}/covers/proxy?url=${encodeURIComponent(url)}`)
+  },
+
+  // 下载并应用选中的在线封面
+  fetchOnlineCover(id, url) {
+    const req = axios.post(`${API_BASE}/books/${id}/cover/fetch`, { url })
+    return Capacitor.isNativePlatform()
+      ? req.then((res) => { refreshNativeImages(); return res })
+      : req
+  },
+
   // 更新进度（ttsLocation 为朗读断点 JSON 字符串，可省略；savedAt 为客户端单调序号）
   updateProgress(id, progress, currentPage, ttsLocation = '', savedAt = 0) {
     return axios.put(`${API_BASE}/books/${id}/progress`, {

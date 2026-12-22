@@ -105,6 +105,32 @@ func ListBooks(c *gin.Context) {
 		pageSize = 20
 	}
 
+	// 默认按「同书同版本」去重：存在 EPUB 时仅展示 EPUB，隐藏同版本的 PDF/AZW3 等
+	// 传入 ?dedup=false 可查看未去重的全部文件记录
+	if c.Query("dedup") != "false" {
+		var allBooks []models.Book
+		query.Find(&allBooks)
+		deduped := services.DeduplicateBooksByFormat(allBooks)
+		total := int64(len(deduped))
+
+		start := (page - 1) * pageSize
+		if start > len(deduped) {
+			start = len(deduped)
+		}
+		end := start + pageSize
+		if end > len(deduped) {
+			end = len(deduped)
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"data":      deduped[start:end],
+			"total":     total,
+			"page":      page,
+			"page_size": pageSize,
+		})
+		return
+	}
+
 	var total int64
 	query.Count(&total)
 
@@ -119,7 +145,7 @@ func ListBooks(c *gin.Context) {
 	})
 }
 
-// GetBook 获取单本图书详情
+// GetBook 获取单本图书详情（附带同书同版本的其他格式列表，供下载时提示选择）
 func GetBook(c *gin.Context) {
 	id := c.Param("id")
 	uid := middleware.CurrentUserID(c)
@@ -128,7 +154,16 @@ func GetBook(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "book not found"})
 		return
 	}
-	c.JSON(http.StatusOK, book)
+	var userBooks []models.Book
+	config.DB.Model(&models.Book{}).
+		Where("user_id = ?", uid).
+		Select("id, title, authors, isbn, file_type, file_size, file_path").
+		Find(&userBooks)
+	others := services.FindOtherBookFormats(book, userBooks)
+	c.JSON(http.StatusOK, services.BookWithFormats{
+		Book:         book,
+		OtherFormats: others,
+	})
 }
 
 // UpdateBook 更新图书信息
@@ -425,6 +460,8 @@ func GetBookCover(c *gin.Context) {
 	switch {
 	case strings.HasSuffix(lower, ".png"):
 		contentType = "image/png"
+	case strings.HasSuffix(lower, ".webp"):
+		contentType = "image/webp"
 	case strings.HasSuffix(lower, ".svg"):
 		contentType = "image/svg+xml"
 	}
