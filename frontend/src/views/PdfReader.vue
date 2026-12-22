@@ -4288,7 +4288,7 @@ defineExpose({
 /* 选择模式顶部提示条：引导长按选词，说明识屏已屏蔽 */
 .select-hint {
   position: fixed;
-  top: calc(64px + env(safe-area-inset-top));
+  top: calc(64px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 1200;
@@ -5358,8 +5358,8 @@ defineExpose({
   }
 
   .reader-header {
-    height: calc(54px + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) 10px 0;
+    height: calc(54px + var(--safe-top));
+    padding: var(--safe-top) 10px 0;
   }
 
   .reader-header .btn-text {
@@ -5439,8 +5439,8 @@ defineExpose({
 
   /* 全屏工具栏适配刘海安全区 */
   .fullscreen-toolbar {
-    height: calc(50px + env(safe-area-inset-top));
-    padding-top: env(safe-area-inset-top);
+    height: calc(50px + var(--safe-top));
+    padding-top: var(--safe-top);
   }
 
   /* 笔记框移动端适配：居中底部抽屉，确保完整在屏内（!important 覆盖 toolbarFixedStyle 内联 left/top） */
@@ -5633,10 +5633,10 @@ defineExpose({
 /* 全屏时工具栏高度为 50px + 刘海安全区，面板从其下方开始，避免被"标题栏"遮挡 */
 .fullscreen-ann-panel {
   position: fixed;
-  top: calc(50px + env(safe-area-inset-top) + 12px);
+  top: calc(50px + var(--safe-top) + 12px);
   right: 12px;
   width: 330px;
-  max-height: calc(100vh - 50px - env(safe-area-inset-top) - 24px);
+  max-height: calc(100vh - 50px - var(--safe-top) - 24px);
   z-index: 201;
   background: rgba(255, 255, 255, 0.97);
   backdrop-filter: blur(16px);
@@ -5880,7 +5880,7 @@ defineExpose({
     right: 12px;
     left: 12px;
     width: auto;
-    max-height: calc(100dvh - 50px - env(safe-area-inset-top) - 24px);
+    max-height: calc(100dvh - 50px - var(--safe-top) - 24px);
   }
 
   .fs-ann-header {

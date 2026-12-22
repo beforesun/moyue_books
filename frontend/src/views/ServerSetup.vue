@@ -173,7 +173,7 @@ async function onConnect() {
   flex-direction: column;
   align-items: center;
   padding: 24px;
-  padding-top: max(24px, env(safe-area-inset-top));
+  padding-top: max(24px, var(--safe-top));
   box-sizing: border-box;
   overflow: hidden; /* 固定一屏，禁止上下滑动 */
 }
@@ -293,7 +293,7 @@ async function onConnect() {
 
 /* 矮屏（或键盘弹出后剩余空间小）：收紧间距，保证整卡不超出固定一屏 */
 @media (max-height: 760px) {
-  .setup-page { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: 12px; }
+  .setup-page { padding-top: max(12px, var(--safe-top)); padding-bottom: 12px; }
   .setup-card { padding: 22px 22px 18px; border-radius: 18px; }
   .logo { width: 52px; height: 52px; margin-bottom: 10px; }
   .title { font-size: 19px; margin-bottom: 6px; }

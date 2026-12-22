@@ -7,3 +7,9 @@ import { Capacitor } from '@capacitor/core'
 // 因此该常量在移动网页 / PC 网页端均为 false。
 export const isAndroidNative =
   Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+
+// 飞牛 App 内嵌 WebView 的 UA 含 FNAppVer/<版本>（如 FNAppVer/1.38.4）。
+// 宿主已用容器 padding 避让状态栏，但仍向网页上报非零 env(safe-area-inset-top)，
+// 页面若再让位一次，顶部会多出约 48px 空白；浏览器无此问题。
+export const isFnOSApp =
+  typeof navigator !== 'undefined' && /FNAppVer\//i.test(navigator.userAgent || '')

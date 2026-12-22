@@ -80,6 +80,15 @@ html, body {
   font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
 }
 
+/* 顶部安全区统一入口：默认取系统值；飞牛 App WebView 已由宿主避让状态栏，
+   但仍上报非零 inset，标记后清零，避免顶部出现一块重复留白 */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+html.in-fnos-app {
+  --safe-top: 0px;
+}
+
 /* ===== 页面切换动效（设置中可关闭） ===== */
 .page-fade-enter-active,
 .page-fade-leave-active {

@@ -213,8 +213,8 @@ const scrollToTop = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: calc(54px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 14px 0;
+  height: calc(54px + var(--safe-top));
+  padding: var(--safe-top) 14px 0;
   background: #fff;
   border-bottom: 1px solid #eceff3;
   box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04);
@@ -316,7 +316,7 @@ const scrollToTop = () => {
 
 .m-main.is-reader {
   /* 阅读器全屏：顶部/底部均留出安全区，避免内容被刘海或 Home 指示条遮挡 */
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  padding: var(--safe-top) 0 env(safe-area-inset-bottom);
   overflow: hidden;
 }
 
@@ -341,7 +341,7 @@ const scrollToTop = () => {
   display: flex;
   flex-direction: column;
   box-shadow: 8px 0 30px rgba(15, 23, 42, 0.18);
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--safe-top);
 }
 
 .m-drawer-head {

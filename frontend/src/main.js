@@ -15,6 +15,7 @@ import { getToken, clearToken, setUser } from './api/auth'
 import { applyAppPrefs } from './utils/appPrefs'
 import { installNativeImageLoader } from '@/utils/nativeImage'
 import { installEdgeSwipe } from '@/utils/edgeSwipe'
+import { isFnOSApp } from './utils/platform'
 
 // axios 全局拦截器：自动携带 token，401 时跳转登录页
 axios.interceptors.request.use((config) => {
@@ -43,6 +44,9 @@ axios.interceptors.response.use(
 if (Capacitor.isNativePlatform()) {
   axios.defaults.adapter = capacitorAxiosAdapter
 }
+
+// 飞牛 App WebView 重复上报顶部安全区，标记后由 CSS 统一清零（见 App.vue 的 --safe-top）
+if (isFnOSApp) document.documentElement.classList.add('in-fnos-app')
 
 const app = createApp(App)
 

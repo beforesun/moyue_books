@@ -343,7 +343,7 @@ const onSubmit = async () => {
     min-height: 100vh;
     min-height: 100dvh;
     margin: 0;
-    padding: calc(env(safe-area-inset-top, 0px) + 44px) 24px 56px;
+    padding: calc(var(--safe-top) + 44px) 24px 56px;
     border-radius: 0;
     border: none;
     background: rgba(255, 255, 255, 0.82);
